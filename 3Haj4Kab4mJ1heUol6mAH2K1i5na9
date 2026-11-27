@@ -2575,3 +2575,418 @@ end)
 print("[DokooHub by Dokoo2] Loaded. F1 to toggle menu.")
 
 showNotification("DokooHub", "Script successfully loaded", 5, false)
+-- ВСТАВЬ СЮДА ВЕСЬ КОД ИЗ URL (без изменений)
+-- ... (весь оригинальный скрипт до последней строки, включая syncFontB...) ...
+
+-- =========================================================================
+-- ============================ AUTO FARM ==================================
+-- =========================================================================
+
+-- Конфиг AutoFarm (сохраняется в _G)
+_G.DokooAutoFarm = _G.DokooAutoFarm or {
+    Enabled     = false,
+    Clicks      = 5,        -- сколько раз жать ЛКМ
+    HoldE       = 3.0,      -- сколько секунд зажимать E
+    MoveSpeed   = 24,       -- скорость передвижения к точке
+    ArriveDist  = 4,        -- дистанция «дошёл»
+    LoopFarm    = true,     -- фармить по кругу все маркеры
+    CurrentIdx  = 1,
+    Markers     = {},       -- {pos = Vector3, name = "Marker#1"}
+    Busy        = false,
+}
+local AF = _G.DokooAutoFarm
+
+-- ===== Утилиты для клавиш =====
+local VIM = game:GetService("VirtualInputManager")
+
+local function pressKey(key, down)
+    pcall(function()
+        VIM:SendKeyEvent(down, key, false, game)
+    end)
+end
+
+local function holdKeyFor(key, duration)
+    pressKey(key, true)
+    task.wait(duration)
+    pressKey(key, false)
+end
+
+-- «Клик ЛКМ» — несколько стратегий, чтобы работало в разных играх/экзекуторах
+local function fireLeftClick()
+    -- 1) Активация инструмента в руке
+    local char = LocalPlayer.Character
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then pcall(function() tool:Activate() end) end
+    end
+    -- 2) mouse1click (если есть)
+    if type(mouse1click) == "function" then
+        pcall(mouse1click)
+    elseif type(mouse1press) == "function" and type(mouse1release) == "function" then
+        pcall(mouse1press); task.wait(0.05); pcall(mouse1release)
+    end
+    -- 3) VirtualInputManager как fallback (не всегда триггерит игру)
+    pcall(function()
+        VIM:SendMouseButtonEvent(Mouse.X, Mouse.Y, 0, true,  game, 0)
+        task.wait(0.05)
+        VIM:SendMouseButtonEvent(Mouse.X, Mouse.Y, 0, false, game, 0)
+    end)
+end
+
+-- ===== Движение к точке =====
+local function moveToPosition(targetPos, timeout)
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return false end
+
+    local startTime = tick()
+    local timeout = timeout or 20
+
+    while tick() - startTime < timeout do
+        if not AF.Enabled then return false end
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return false end
+
+        local delta = targetPos - myRoot.Position
+        local flatDist = Vector3.new(delta.X, 0, delta.Z).Magnitude
+
+        if flatDist <= (AF.ArriveDist or 4) then
+            hum:Move(Vector3.zero, false)
+            return true
+        end
+
+        -- Направление движения через humanoid:Move
+        local dir = Vector3.new(delta.X, 0, delta.Z).Unit
+        hum:Move(dir, false)
+
+        -- Опционально: если нужно быстрее — телепорт при большом расстоянии
+        if flatDist > 120 then
+            pcall(function()
+                myRoot.CFrame = CFrame.new(targetPos + Vector3.new(0, 3, 0))
+            end)
+        end
+
+        RunService.Heartbeat:Wait()
+    end
+
+    local charEnd = LocalPlayer.Character
+    local humEnd = charEnd and charEnd:FindFirstChildOfClass("Humanoid")
+    if humEnd then humEnd:Move(Vector3.zero, false) end
+    return false
+end
+
+-- ===== Основная логика фарма одной точки =====
+local function farmMarker(marker)
+    if not AF.Enabled or not marker then return end
+    local pos = marker.pos
+
+    -- 1) Идём к точке
+    local reached = moveToPosition(pos, 25)
+    if not AF.Enabled then return end
+    if not reached then
+        -- не дошли — попробуем телепорт вплотную
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if root then
+            pcall(function() root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0)) end)
+            task.wait(0.4)
+        end
+    end
+
+    if not AF.Enabled then return end
+
+    -- 2) Жмём ЛКМ N раз с небольшой паузой
+    for i = 1, math.max(1, tonumber(AF.Clicks) or 1) do
+        if not AF.Enabled then return end
+        fireLeftClick()
+        task.wait(0.12)
+    end
+
+    if not AF.Enabled then return end
+
+    -- 3) Зажимаем E на N секунд
+    holdKeyFor(Enum.KeyCode.E, tonumber(AF.HoldE) or 3)
+
+    -- 4) Небольшая пауза после действия
+    task.wait(0.3)
+end
+
+-- ===== Основной цикл AutoFarm =====
+task.spawn(function()
+    while true do
+        task.wait(0.2)
+        if AF.Enabled and not AF.Busy and #AF.Markers > 0 then
+            AF.Busy = true
+            local ok, err = pcall(function()
+                if AF.LoopFarm then
+                    for i, marker in ipairs(AF.Markers) do
+                        if not AF.Enabled then break end
+                        AF.CurrentIdx = i
+                        farmMarker(marker)
+                    end
+                else
+                    local idx = math.clamp(AF.CurrentIdx, 1, #AF.Markers)
+                    farmMarker(AF.Markers[idx])
+                    AF.CurrentIdx = (idx % #AF.Markers) + 1
+                end
+            end)
+            if not ok then
+                warn("[AutoFarm] error:", err)
+            end
+            AF.Busy = false
+        end
+    end
+end)
+
+-- ===== Вкладка AutoFarm в меню =====
+local afTabName = "AutoFarm"
+local afTabButton = Instance.new("TextButton")
+afTabButton.Size = UDim2.new(1, 0, 0, 40)
+afTabButton.BorderSizePixel = 0
+afTabButton.Text = afTabName
+afTabButton.TextSize = 11
+afTabButton.AutoButtonColor = true
+afTabButton.TextWrapped = true
+afTabButton.BackgroundColor3 = Theme.Button
+afTabButton.TextColor3 = Theme.Text
+afTabButton.Parent = tabBar
+addFont(afTabButton)
+local afBC = Instance.new("UICorner"); afBC.CornerRadius = UDim.new(0, 6); afBC.Parent = afTabButton
+hookButton(afTabButton)
+
+local afFrame = Instance.new("ScrollingFrame")
+afFrame.Size = UDim2.new(1, 0, 1, 0)
+afFrame.BackgroundTransparency = 1
+afFrame.BorderSizePixel = 0
+afFrame.ScrollBarThickness = 4
+afFrame.ScrollBarImageColor3 = Theme.Accent
+afFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+afFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+afFrame.Visible = false
+afFrame.Parent = contentFrame
+local afLayout = Instance.new("UIListLayout")
+afLayout.Padding = UDim.new(0, 5)
+afLayout.SortOrder = Enum.SortOrder.LayoutOrder
+afLayout.Parent = afFrame
+
+-- Добавляем в общую систему вкладок
+tabButtons[afTabName] = afTabButton
+tabFrames[afTabName]  = afFrame
+
+afTabButton.MouseButton1Click:Connect(function()
+    switchTab(afTabName)
+end)
+
+-- ===== Содержимое вкладки =====
+makeSectionHeader(afFrame, "AUTO FARM")
+
+-- Тумблер включения
+makeToggle(afFrame, "Auto Farm (по маркерам)",
+    function() return AF.Enabled end,
+    function(v) AF.Enabled = v end
+)
+
+-- Цикл
+makeToggle(afFrame, "Loop (фармить по кругу)",
+    function() return AF.LoopFarm end,
+    function(v) AF.LoopFarm = v end
+)
+
+-- Кол-во кликов ЛКМ
+makeSlider(afFrame, "Clicks (ЛКМ)", 1, 30,
+    function() return AF.Clicks end,
+    function(v) AF.Clicks = v end,
+    true
+)
+
+-- Время удержания E
+makeSlider(afFrame, "Hold E (сек)", 0.5, 10,
+    function() return AF.HoldE end,
+    function(v) AF.HoldE = v end,
+    false
+)
+
+-- Скорость
+makeSlider(afFrame, "Move Speed", 16, 100,
+    function() return AF.MoveSpeed end,
+    function(v) AF.MoveSpeed = v end,
+    true
+)
+
+-- ===== Управление маркерами =====
+makeSectionHeader(afFrame, "MARKERS")
+
+local afMarkersInfo = Instance.new("TextLabel")
+afMarkersInfo.Size = UDim2.new(1, 0, 0, 18)
+afMarkersInfo.BackgroundTransparency = 1
+afMarkersInfo.Text = "Markers: 0"
+afMarkersInfo.TextSize = 11
+afMarkersInfo.TextXAlignment = Enum.TextXAlignment.Left
+afMarkersInfo.Parent = afFrame
+addText(afMarkersInfo)
+addFont(afMarkersInfo)
+
+local function refreshMarkersInfo()
+    afMarkersInfo.Text = ("Markers: %d"):format(#AF.Markers)
+    if #AF.Markers > 0 then
+        if AF.CurrentIdx > #AF.Markers then AF.CurrentIdx = 1 end
+        local m = AF.Markers[AF.CurrentIdx]
+        if m then
+            afMarkersInfo.Text = afMarkersInfo.Text ..
+                ("  |  next: %s (%d, %d, %d)"):format(
+                    m.name,
+                    math.floor(m.pos.X), math.floor(m.pos.Y), math.floor(m.pos.Z)
+                )
+        end
+    end
+end
+refreshMarkersInfo()
+
+-- Кнопка «Добавить маркер в позиции игрока»
+local afAddRow = Instance.new("Frame")
+afAddRow.Size = UDim2.new(1, 0, 0, 28)
+afAddRow.BackgroundTransparency = 1
+afAddRow.Parent = afFrame
+local afAddLayout = Instance.new("UIListLayout")
+afAddLayout.FillDirection = Enum.FillDirection.Horizontal
+afAddLayout.Padding = UDim.new(0, 6)
+afAddLayout.SortOrder = Enum.SortOrder.LayoutOrder
+afAddLayout.Parent = afAddRow
+
+makeSmallBtn(afAddRow, "＋ Add Marker", function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local pos = root.Position
+    table.insert(AF.Markers, {
+        pos  = Vector3.new(pos.X, pos.Y, pos.Z),
+        name = "Marker#" .. (#AF.Markers + 1)
+    })
+    refreshMarkersInfo()
+end)
+
+makeSmallBtn(afAddRow, "✕ Clear All", function()
+    AF.Markers = {}
+    AF.CurrentIdx = 1
+    refreshMarkersInfo()
+end)
+
+-- Кнопка «Добавить маркер по курсору мыши (raycast)»
+makeWideBtn(afFrame, "＋ Add Marker (по курсору мыши)", function()
+    local mouse = UserInputService:GetMouseLocation()
+    local cam = workspace.CurrentCamera
+    local ray = cam:ViewportPointToRay(mouse.X, mouse.Y)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { LocalPlayer.Character or Instance.new("Model") }
+    local result = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+    if result then
+        table.insert(AF.Markers, {
+            pos  = result.Position + Vector3.new(0, 2, 0),
+            name = "Marker#" .. (#AF.Markers + 1)
+        })
+        refreshMarkersInfo()
+        -- временный маркер в мире
+        local mark = Instance.new("Part")
+        mark.Anchored   = true
+        mark.CanCollide = false
+        mark.CanQuery   = false
+        mark.Size       = Vector3.new(1.5, 1.5, 1.5)
+        mark.Position   = result.Position + Vector3.new(0, 2, 0)
+        mark.Material   = Enum.Material.Neon
+        mark.Color      = Color3.fromRGB(255, 215, 0)
+        mark.Transparency = 0.3
+        mark.Parent     = workspace
+        task.delay(60, function() pcall(function() mark:Destroy() end) end)
+    else
+        showNotification("AutoFarm", "Курсор не указывает на поверхность", 3, false)
+    end
+end)
+
+-- Кнопка «Телепорт к следующему маркеру»
+makeWideBtn(afFrame, "➡ Teleport to next marker", function()
+    if #AF.Markers == 0 then return end
+    AF.CurrentIdx = (AF.CurrentIdx % #AF.Markers) + 1
+    local m = AF.Markers[AF.CurrentIdx]
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root and m then
+        pcall(function() root.CFrame = CFrame.new(m.pos + Vector3.new(0, 3, 0)) end)
+    end
+    refreshMarkersInfo()
+end)
+
+-- ===== Отображение маркеров в мире (BillboardGui) =====
+local markerBillboards = {}
+local function redrawMarkerBillboards()
+    for _, bb in ipairs(markerBillboards) do
+        pcall(function() bb:Destroy() end)
+    end
+    markerBillboards = {}
+
+    for i, m in ipairs(AF.Markers) do
+        local part = Instance.new("Part")
+        part.Name        = "DokooAFMarker_" .. i
+        part.Anchored    = true
+        part.CanCollide  = false
+        part.CanQuery    = false
+        part.Size        = Vector3.new(2, 2, 2)
+        part.Position    = m.pos
+        part.Transparency= 0.4
+        part.Material    = Enum.Material.Neon
+        part.Color       = Color3.fromRGB(255, 215, 0)
+        part.Parent      = workspace
+
+        local bb = Instance.new("BillboardGui")
+        bb.Size        = UDim2.new(0, 100, 0, 30)
+        bb.StudsOffset = Vector3.new(0, 3, 0)
+        bb.AlwaysOnTop = true
+        bb.Adornee     = part
+        bb.Parent      = part
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = ("%d. %s"):format(i, m.name)
+        lbl.TextColor3 = Color3.fromRGB(255, 230, 150)
+        lbl.TextStrokeTransparency = 0
+        lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        lbl.TextScaled = true
+        lbl.Font = FONT_OPTIONS[Config.Font] or Enum.Font.Gotham
+        lbl.Parent = bb
+
+        table.insert(markerBillboards, part)
+    end
+end
+
+-- перерисовываем маркеры при добавлении/удалении
+local afHookGui = true
+task.spawn(function()
+    local lastCount = -1
+    while afHookGui do
+        task.wait(0.5)
+        if lastCount ~= #AF.Markers then
+            lastCount = #AF.Markers
+            redrawMarkerBillboards()
+            refreshMarkersInfo()
+        end
+    end
+end)
+
+-- Убираем маркеры при перезагрузке скрипта
+if _G.__dokoo_af_cleanup then pcall(_G.__dokoo_af_cleanup) end
+_G.__dokoo_af_cleanup = function()
+    afHookGui = false
+    for _, bb in ipairs(markerBillboards) do pcall(function() bb:Destroy() end) end
+    markerBillboards = {}
+end
+
+-- Уведомление о загрузке AutoFarm
+task.delay(1.5, function()
+    pcall(function()
+        showNotification("AutoFarm", "Вкладка AutoFarm загружена. Добавь маркеры и включи тумблер.", 4, true)
+    end)
+end)
