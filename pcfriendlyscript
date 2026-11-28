@@ -1,4 +1,4 @@
--- == TERRAIN MODE — ПК ВЕРСИЯ (без авто-включения после смерти) ==
+-- == TERRAIN MODE — ПК ВЕРСИЯ (рабочая: lastKnownSurfaceY + dashState) ==
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -342,7 +342,7 @@ local info = Instance.new("TextLabel")
 info.Size = UDim2.new(1, 0, 0, 20)
 info.Position = UDim2.new(0, 0, 0, 48)
 info.BackgroundTransparency = 1
-info.Text = "Depth: 3 | Speed: 30 | Dash +0.3 / 5s"
+info.Text = "Depth: 2.8 | Speed: 30 | Dash +1.5 / 7.5s"
 info.TextColor3 = Color3.fromRGB(150, 150, 150)
 info.Font = Enum.Font.Gotham
 info.TextSize = 11
@@ -434,4 +434,4 @@ LocalPlayer.Chatted:Connect(function(msg)
 end)
 
 refreshUI()
-print("[TerrainMode] ПК-версия загружена (без авто-включения после смерти).")
+print("[TerrainMode] Рабочая версия загружена (lastKnownSurfaceY + dashState).")
