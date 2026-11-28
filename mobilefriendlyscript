@@ -8,8 +8,8 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 -- === КОНФИГУРАЦИЯ ===
 local DEPTH_BELOW_TERRAIN = 3
-local SURFACE_OFFSET = 0.3
-local DASH_INTERVAL = 5
+local SURFACE_OFFSET = 1.5
+local DASH_INTERVAL = 7.5
 local MOVE_SPEED = 30
 local RAY_HEIGHT = 2000
 local DASH_HOLD_TIME = 0.1     -- сколько держим наверху перед возвратом
