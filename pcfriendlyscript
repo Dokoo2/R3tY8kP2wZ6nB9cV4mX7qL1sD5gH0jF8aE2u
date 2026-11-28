@@ -1,4 +1,4 @@
--- == TERRAIN MODE — ОКНО (рывок не пропускается, fallback-высота) ==
+-- == TERRAIN MODE — ПК ВЕРСИЯ (без авто-включения после смерти) ==
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -12,16 +12,15 @@ local SURFACE_OFFSET = 1.5
 local DASH_INTERVAL = 7.5
 local MOVE_SPEED = 30
 local RAY_HEIGHT = 2000
-local DASH_HOLD_TIME = 0.05    -- сколько держим наверху перед возвратом
+local DASH_HOLD_TIME = 0.05
 
 -- === СОСТОЯНИЕ ===
 local terrainModeActive = false
-local wasActiveBeforeDeath = false
 local terrainConnection = nil
 local alignPos = nil
 local alignOri = nil
 local attachment = nil
-local lastKnownSurfaceY = nil   -- <-- запоминаем последнюю найденную поверхность
+local lastKnownSurfaceY = nil
 
 -- === УТИЛИТЫ ===
 local function getHRP()
@@ -66,7 +65,7 @@ local function getSurfaceY(hrp)
         lastKnownSurfaceY = y
         return y
     end
-    return lastKnownSurfaceY   -- fallback: последняя известная
+    return lastKnownSurfaceY
 end
 
 local function createAligns(hrp)
@@ -142,8 +141,7 @@ local function setTerrainMode(state)
         alignPos, alignOri = createAligns(hrp)
 
         local nextDash = tick() + DASH_INTERVAL
-        -- Состояние рывка
-        local dashState = "idle"       -- "idle" | "goingUp" | "holding" | "goingDown"
+        local dashState = "idle"
         local dashHoldUntil = 0
         local dashTopY = 0
         local dashDownY = 0
@@ -168,10 +166,8 @@ local function setTerrainMode(state)
                 targetDepthY = pos.Y
             end
 
-            -- === РЫВОК ===
             if dashState == "idle" and now >= nextDash then
                 if topSurface then
-                    -- Запускаем рывок: телепорт наверх
                     dashTopY = topSurface + SURFACE_OFFSET
                     dashDownY = topSurface - DEPTH_BELOW_TERRAIN
                     hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
@@ -179,14 +175,11 @@ local function setTerrainMode(state)
                     dashHoldUntil = now + DASH_HOLD_TIME
                     dashState = "holding"
                     nextDash = now + DASH_INTERVAL
-                    -- НЕ сдвигаем nextDash, если topSurface == nil — попробуем на следующем кадре
                 end
             elseif dashState == "holding" then
-                -- Держим наверху
                 hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
                 alignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
                 if now >= dashHoldUntil then
-                    -- Возврат вниз
                     local surf2 = getSurfaceY(hrp)
                     dashDownY = surf2 and (surf2 - DEPTH_BELOW_TERRAIN) or dashDownY
                     hrp.CFrame = CFrame.new(pos.X, dashDownY, pos.Z) * hrp.CFrame.Rotation
@@ -195,13 +188,11 @@ local function setTerrainMode(state)
                 end
             end
 
-            -- === УДЕРЖАНИЕ ГЛУБИНЫ (только Y) ===
             if dashState == "idle" then
                 alignPos.Position = Vector3.new(pos.X, targetDepthY, pos.Z)
             end
             alignOri.CFrame = hrp.CFrame
 
-            -- === ГОРИЗОНТАЛЬ ===
             local moveDir = hum.MoveDirection
             local targetVelXZ = Vector3.new(moveDir.X * MOVE_SPEED, 0, moveDir.Z * MOVE_SPEED)
             hrp.AssemblyLinearVelocity = Vector3.new(targetVelXZ.X, 0, targetVelXZ.Z)
@@ -215,27 +206,17 @@ local function setTerrainMode(state)
     end
 end
 
--- === АВТО-ПЕРЕЗАПУСК ПОСЛЕ СМЕРТИ ===
+-- === ВЫКЛЮЧЕНИЕ ПРИ СМЕРТИ (без авто-включения) ===
 local function onCharacterAdded(newChar)
     local hum = newChar:WaitForChild("Humanoid", 5)
     if not hum then return end
-    local hrp = newChar:WaitForChild("HumanoidRootPart", 5)
-    if not hrp then return end
 
     hum.Died:Connect(function()
         if terrainModeActive then
-            wasActiveBeforeDeath = true
             setTerrainMode(false)
             refreshUI()
         end
     end)
-
-    if wasActiveBeforeDeath then
-        wasActiveBeforeDeath = false
-        task.wait(0.5)
-        setTerrainMode(true)
-        refreshUI()
-    end
 end
 
 LocalPlayer.CharacterAdded:Connect(onCharacterAdded)
@@ -243,7 +224,7 @@ if LocalPlayer.Character then
     onCharacterAdded(LocalPlayer.Character)
 end
 
--- === GUI ===
+-- === GUI (ПК) ===
 local old = PlayerGui:FindFirstChild("TerrainModeGUI")
 if old then old:Destroy() end
 
@@ -391,7 +372,7 @@ openStroke.Color = Color3.fromRGB(60, 60, 60)
 openStroke.Thickness = 1
 openStroke.Parent = openBtn
 
-local function refreshUI()
+function refreshUI()
     if terrainModeActive then
         toggleBtn.Text = "Terrain Mode: ON"
         toggleBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 50)
@@ -453,4 +434,4 @@ LocalPlayer.Chatted:Connect(function(msg)
 end)
 
 refreshUI()
-print("[TerrainMode] Загружено: рывок не пропускается (fallback-высота), таймер сдвигается только при успехе.")
+print("[TerrainMode] ПК-версия загружена (без авто-включения после смерти).")
