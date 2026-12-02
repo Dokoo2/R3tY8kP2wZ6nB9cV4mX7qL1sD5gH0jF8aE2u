@@ -436,4 +436,18 @@ LocalPlayer.Chatted:Connect(function(msg)
 end)
 
 refreshUI()
+
+local guiVisible = true
+
+local function setGuiVisible(state)
+    guiVisible = state
+    gui.Enabled = state
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.F3 then
+        setGuiVisible(not guiVisible)
+    end
+end)
 print("[TerrainMode] Загружено: только выключение при смерти, +1.5 наверх, глубина 3, деш 7.5с.")
