@@ -2412,6 +2412,9 @@ local MUSIC_LIST = {
     { name = "Crab Rave",      id = "5410086218" },
     { name = "Chill Jazz",     id = "1845341094" },
     { name = "Bossa Me (a)",   id = "1837768517" },
+    { name = "Glasshouses Remastered", id = "1838567435" },
+    { name = "Fire Fight A",           id = "1845805363" },
+    { name = "Imminent Assault",       id = "123927649481557" },
 }
 
 local currentMusicSound = nil
