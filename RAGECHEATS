@@ -2822,7 +2822,7 @@ tmMiniToggle.MouseButton1Click:Connect(function()
     tmMini.Visible = not tmMini.Visible
 end)
 
-tmMini.Visible = true
+tmMini.Visible = false
 refreshTerrainMini()
 
 local _origRefreshTerrainUI = refreshTerrainUI
