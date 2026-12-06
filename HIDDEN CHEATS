@@ -33,12 +33,35 @@ else
     guiParent = LocalPlayer:WaitForChild("PlayerGui")
 end
 
+local function playClick() end
+local function playKill() end
 local function hookButton(btn)
     if not btn or not btn:IsA("TextButton") then return end
-    btn.MouseButton1Click:Connect(function() end)
+    btn.MouseButton1Click:Connect(playClick)
 end
 
 local SpectateRef = { Target = nil }
+
+local function watchVictim(victim)
+    local function onChar(char)
+        local hum = char:WaitForChild("Humanoid", 10)
+        if not hum then return end
+        hum.Died:Connect(function()
+            local killer = hum:FindFirstChild("creator")
+            if killer and killer.Value == LocalPlayer then playKill(); return end
+            if SpectateRef.Target and killer and killer.Value == SpectateRef.Target then playKill() end
+        end)
+    end
+    victim.CharacterAdded:Connect(onChar)
+    if victim.Character then onChar(victim.Character) end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= LocalPlayer then watchVictim(p) end
+end
+Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then watchVictim(p) end
+end)
 
 -- ===================== SPLASH =====================
 local function showSplash()
@@ -411,36 +434,50 @@ local function showNotification(title, body, duration, playSound)
 end
 
 -- ===================== CONFIG =====================
+local UserCfg = _G.DokooHubConfig or {}
+
 local Config = {
     ESP = {
-        Enabled = false,
-        MaxDistForHighlight = 500,
-        HighlightColor = Color3.fromRGB(0, 255, 0),
-        OutlineColor = Color3.fromRGB(0, 255, 0),
-        TextColor = Color3.fromRGB(255, 230, 150),
-        TextSize = 14,
-        ShowName = true,
-        ShowDistance = true,
-        ShowHealth = true,
+        Enabled = (UserCfg.ESP and UserCfg.ESP.Enabled) or false,
+        MaxDistForHighlight = (UserCfg.ESP and UserCfg.ESP.MaxDistForHighlight) or 500,
+        HighlightColor = (UserCfg.ESP and UserCfg.ESP.HighlightColor) or Color3.fromRGB(0, 255, 0),
+        OutlineColor = (UserCfg.ESP and UserCfg.ESP.OutlineColor) or Color3.fromRGB(0, 255, 0),
+        TextColor = (UserCfg.ESP and UserCfg.ESP.TextColor) or Color3.fromRGB(255, 230, 150),
+        TextSize = (UserCfg.ESP and UserCfg.ESP.TextSize) or 14,
+        ShowName = (UserCfg.ESP and UserCfg.ESP.ShowName) ~= nil and UserCfg.ESP.ShowName or true,
+        ShowDistance = (UserCfg.ESP and UserCfg.ESP.ShowDistance) ~= nil and UserCfg.ESP.ShowDistance or true,
+        ShowHealth = (UserCfg.ESP and UserCfg.ESP.ShowHealth) ~= nil and UserCfg.ESP.ShowHealth or true,
         WhitelistHighlight = {
-            Enabled = true,
-            FillColor = Color3.fromRGB(255, 215, 0),
-            OutlineColor = Color3.fromRGB(255, 240, 180),
+            Enabled = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.Enabled) ~= nil and UserCfg.ESP.WhitelistHighlight.Enabled or true,
+            FillColor = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.FillColor) or Color3.fromRGB(255, 215, 0),
+            OutlineColor = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.OutlineColor) or Color3.fromRGB(255, 240, 180),
         },
     },
     Aim = {
-        Enabled = false,
-        FOVRadius = 100,
-        MaxDistance = 500,
-        AimPart = "Head",
-        ShowFOV = false,
+        Enabled = (UserCfg.Aim and UserCfg.Aim.Enabled) or false,
+        FOVRadius = (UserCfg.Aim and UserCfg.Aim.FOVRadius) or 100,
+        MaxDistance = (UserCfg.Aim and UserCfg.Aim.MaxDistance) or 500,
+        AimPart = (UserCfg.Aim and UserCfg.Aim.AimPart) or "Head",
+        ShowFOV = (UserCfg.Aim and UserCfg.Aim.ShowFOV) or false,
         Whitelist = {},
     },
-    Spectate = { AutoSwitchOnDeath = true },
+    Spectate = { AutoSwitchOnDeath = (UserCfg.Spectate and UserCfg.Spectate.AutoSwitchOnDeath) ~= nil and UserCfg.Spectate.AutoSwitchOnDeath or true },
+    Font = (UserCfg.Font) or "Silkscreen",
 }
 
+-- ===================== FONT =====================
+local FONT_OPTIONS = {
+    Ubuntu = Enum.Font.Ubuntu, Calibri = Enum.Font.Gotham,
+    ComicSans = Enum.Font.Cartoon, Silkscreen = Enum.Font.Arcade,
+}
+local FontRefs = {}
+local function addFont(el)
+    table.insert(FontRefs, el)
+    el.Font = FONT_OPTIONS[Config.Font] or Enum.Font.Gotham
+end
+
 -- ===================== THEME =====================
-local Theme = {
+local DEFAULT_THEME = {
     Background = Color3.fromRGB(10, 8, 14),
     Panel = Color3.fromRGB(45, 35, 15),
     Outline = Color3.fromRGB(218, 165, 32),
@@ -448,10 +485,21 @@ local Theme = {
     Accent = Color3.fromRGB(255, 215, 0),
     Text = Color3.fromRGB(230, 230, 230),
 }
+local Theme = {}
+for k, v in pairs(DEFAULT_THEME) do Theme[k] = v end
 
+local ThemeRefs = { bg = {}, panel = {}, stroke = {}, button = {}, text = {}, accent = {} }
 local SyncCallbacks = {}
+
 local function registerSync(fn) table.insert(SyncCallbacks, fn); fn() end
 local function syncAll() for _, fn in ipairs(SyncCallbacks) do fn() end end
+
+local function addBg(el) table.insert(ThemeRefs.bg, {el=el, p="BackgroundColor3"}); el.BackgroundColor3 = Theme.Background end
+local function addPanel(el) table.insert(ThemeRefs.panel, {el=el, p="BackgroundColor3"}); el.BackgroundColor3 = Theme.Panel end
+local function addStroke(el) table.insert(ThemeRefs.stroke, {el=el, p="Color"}); el.Color = Theme.Outline end
+local function addBtn(el) table.insert(ThemeRefs.button, {el=el, p="BackgroundColor3"}); el.BackgroundColor3 = Theme.Button end
+local function addText(el) table.insert(ThemeRefs.text, {el=el, p="TextColor3"}); el.TextColor3 = Theme.Text end
+local function addAccent(el) table.insert(ThemeRefs.accent, {el=el, p="BackgroundColor3"}); el.BackgroundColor3 = Theme.Accent end
 
 -- ===================== ESP =====================
 local espHighlights, espBillboards = {}, {}
@@ -524,7 +572,7 @@ local function updateESP(player)
         infoLbl.TextStrokeTransparency = 0
         infoLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
         infoLbl.TextSize = Config.ESP.TextSize
-        infoLbl.Font = Enum.Font.Gotham
+        infoLbl.Font = FONT_OPTIONS[Config.Font] or Enum.Font.Gotham
         infoLbl.TextXAlignment = Enum.TextXAlignment.Center
         infoLbl.TextYAlignment = Enum.TextYAlignment.Bottom
         infoLbl.RichText = true
@@ -594,7 +642,7 @@ RunService.RenderStepped:Connect(function()
     fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 end)
 
--- ===================== AIMBOT (камера) =====================
+-- ===================== AIMBOT (CAMERA) =====================
 RunService.RenderStepped:Connect(function()
     if not Config.Aim.Enabled then return end
 
@@ -740,20 +788,22 @@ screenGui.DisplayOrder = 10
 screenGui.Parent = guiParent
 
 local main = Instance.new("Frame")
+main.Name = "Main"
 main.Size = UDim2.new(0, 720, 0, 440)
 main.Position = UDim2.new(0.5, -360, 0.5, -220)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
 main.Parent = screenGui
-main.BackgroundColor3 = Theme.Background
+addBg(main)
 local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0, 10); mainCorner.Parent = main
-local mainStroke = Instance.new("UIStroke"); mainStroke.Color = Theme.Outline; mainStroke.Thickness = 1.5; mainStroke.Parent = main
+local mainStroke = Instance.new("UIStroke"); mainStroke.Thickness = 1.5; mainStroke.Parent = main
+addStroke(mainStroke)
 
 local titleBar = Instance.new("Frame")
 titleBar.Size = UDim2.new(1, 0, 0, 48)
 titleBar.BorderSizePixel = 0; titleBar.Parent = main
-titleBar.BackgroundColor3 = Theme.Panel
+addPanel(titleBar)
 local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0, 10); tbCorner.Parent = titleBar
 
 local titleLbl = Instance.new("TextLabel")
@@ -764,6 +814,8 @@ titleLbl.TextSize = 15
 titleLbl.TextColor3 = Theme.Text
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.Parent = titleBar
+addFont(titleLbl)
+table.insert(ThemeRefs.text, {el=titleLbl, p="TextColor3"})
 
 local subtitleLbl = Instance.new("TextLabel")
 subtitleLbl.Size = UDim2.new(1, -12, 0, 16); subtitleLbl.Position = UDim2.new(0, 12, 0, 26)
@@ -773,6 +825,8 @@ subtitleLbl.TextSize = 10
 subtitleLbl.TextTransparency = 0.2
 subtitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 subtitleLbl.Parent = titleBar
+addText(subtitleLbl)
+addFont(subtitleLbl)
 
 local contentFrame = Instance.new("Frame")
 contentFrame.Size = UDim2.new(0.8, -12, 1, -80)
@@ -786,6 +840,7 @@ tabBar.Position = UDim2.new(0.8, 0, 0, 56)
 tabBar.BackgroundTransparency = 1
 tabBar.Parent = main
 local tabBarLayout = Instance.new("UIListLayout")
+tabBarLayout.FillDirection = Enum.FillDirection.Vertical
 tabBarLayout.Padding = UDim.new(0, 6)
 tabBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
 tabBarLayout.Parent = tabBar
@@ -798,92 +853,190 @@ local function makeSectionHeader(parent, text)
     lbl.Text = text; lbl.TextSize = 12
     lbl.TextColor3 = Theme.Text
     lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = h
+    addFont(lbl)
+    table.insert(ThemeRefs.text, {el=lbl, p="TextColor3"})
+    local line = Instance.new("Frame")
+    line.Size = UDim2.new(1, 0, 0, 1); line.Position = UDim2.new(0, 0, 1, -2)
+    line.BorderSizePixel = 0
+    line.BackgroundColor3 = Theme.Outline
+    line.Parent = h
+    table.insert(ThemeRefs.bg, {el=line, p="BackgroundColor3"})
 end
 
 local function makeToggle(parent, name, getter, setter, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 26); btn.BorderSizePixel = 0
     btn.Text = ""; btn.AutoButtonColor = false; btn.Parent = parent
-    btn.BackgroundColor3 = Theme.Button
+    addBtn(btn)
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
     hookButton(btn)
+
+    local indicator = Instance.new("Frame")
+    indicator.Size = UDim2.new(0, 3, 1, -8); indicator.Position = UDim2.new(0, 4, 0, 4)
+    indicator.BorderSizePixel = 0; indicator.Parent = btn
+    local ic = Instance.new("UICorner"); ic.CornerRadius = UDim.new(1, 0); ic.Parent = indicator
 
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 14, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = name; lbl.TextSize = 12
-    lbl.TextColor3 = Theme.Text
     lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = btn
+    addText(lbl); addFont(lbl)
 
     local stateLbl = Instance.new("TextLabel")
     stateLbl.Size = UDim2.new(0, 60, 1, 0); stateLbl.Position = UDim2.new(1, -70, 0, 0)
     stateLbl.BackgroundTransparency = 1
     stateLbl.TextSize = 11; stateLbl.TextXAlignment = Enum.TextXAlignment.Right
     stateLbl.Parent = btn
+    addFont(stateLbl)
 
-    local function sync()
+    registerSync(function()
         local state = getter()
+        indicator.BackgroundColor3 = state and Color3.fromRGB(120, 230, 140) or Color3.fromRGB(80, 40, 40)
         stateLbl.Text = state and "ON" or "OFF"
         stateLbl.TextColor3 = state and Color3.fromRGB(120, 230, 140) or Color3.fromRGB(220, 110, 110)
-    end
-    sync()
+    end)
 
     btn.MouseButton1Click:Connect(function()
         setter(not getter())
         if callback then callback(getter()) end
-        sync()
+        syncAll()
     end)
+    return btn
 end
 
-local function makeSlider(parent, name, min, max, getter, setter, isInt)
+local function makeSlider(parent, name, min, max, getter, setter, isInt, callback, noClick)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, 0, 0, 34); row.BorderSizePixel = 0; row.Parent = parent
-    row.BackgroundColor3 = Theme.Button
+    addBtn(row)
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = row
 
     local nameLbl = Instance.new("TextLabel")
     nameLbl.Size = UDim2.new(1, -80, 0, 18); nameLbl.Position = UDim2.new(0, 12, 0, 2)
     nameLbl.BackgroundTransparency = 1; nameLbl.Text = name; nameLbl.TextSize = 12
-    nameLbl.TextColor3 = Theme.Text
     nameLbl.TextXAlignment = Enum.TextXAlignment.Left; nameLbl.Parent = row
+    addText(nameLbl); addFont(nameLbl)
 
     local valLbl = Instance.new("TextLabel")
     valLbl.Size = UDim2.new(0, 70, 0, 18); valLbl.Position = UDim2.new(1, -80, 0, 2)
     valLbl.BackgroundTransparency = 1
     valLbl.TextSize = 12; valLbl.TextColor3 = Theme.Text
     valLbl.TextXAlignment = Enum.TextXAlignment.Right; valLbl.Parent = row
+    table.insert(ThemeRefs.text, {el=valLbl, p="TextColor3"})
+    addFont(valLbl)
 
     local bar = Instance.new("TextButton")
     bar.Size = UDim2.new(1, -24, 0, 6); bar.Position = UDim2.new(0, 12, 1, -12)
     bar.BorderSizePixel = 0; bar.Text = ""; bar.AutoButtonColor = false; bar.Parent = row
-    bar.BackgroundColor3 = Theme.Button
+    addBtn(bar)
     local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = bar
+    if not noClick then hookButton(bar) end
 
     local fill = Instance.new("Frame")
     fill.BorderSizePixel = 0; fill.Parent = bar
-    fill.BackgroundColor3 = Theme.Accent
+    addAccent(fill)
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
 
-    local function sync()
+    local dragging = false
+    registerSync(function()
         local value = getter()
         local rel = math.clamp((value - min) / (max - min), 0, 1)
         fill.Size = UDim2.new(rel, 0, 1, 0)
         valLbl.Text = isInt and tostring(math.floor(value + 0.5)) or string.format("%.2f", value)
-    end
-    sync()
+    end)
 
-    local dragging = false
-    bar.MouseButton1Down:Connect(function() dragging = true; end)
+    local function updateFromX(x)
+        local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local v = min + (max - min) * rel
+        if isInt then v = math.floor(v + 0.5) end
+        setter(v)
+        if callback then callback(v) end
+        syncAll()
+    end
+
+    bar.MouseButton1Down:Connect(function()
+        dragging = true; updateFromX(UserInputService:GetMouseLocation().X)
+    end)
     UserInputService.InputChanged:Connect(function(input)
-        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-            local rel = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-            local v = min + (max - min) * rel
-            if isInt then v = math.floor(v + 0.5) end
-            setter(v); sync()
-        end
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then updateFromX(input.Position.X) end
     end)
     UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
     end)
+    return row
+end
+
+local function makeTextBox(parent, name, getter, setter, callback, placeholder)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 36); row.BorderSizePixel = 0; row.Parent = parent
+    addBtn(row)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = row
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(1, -24, 0, 14); nameLbl.Position = UDim2.new(0, 12, 0, 2)
+    nameLbl.BackgroundTransparency = 1; nameLbl.Text = name; nameLbl.TextSize = 11
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left; nameLbl.Parent = row
+    addText(nameLbl); addFont(nameLbl)
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -24, 0, 16); box.Position = UDim2.new(0, 12, 0, 18)
+    box.BackgroundColor3 = Theme.Background; box.BorderSizePixel = 0
+    box.PlaceholderText = placeholder or ""
+    box.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+    box.TextColor3 = Theme.Text; box.TextSize = 11
+    box.TextXAlignment = Enum.TextXAlignment.Left; box.ClearTextOnFocus = false
+    box.Parent = row
+    addFont(box)
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 4); bc.Parent = box
+    local pad = Instance.new("UIPadding")
+    pad.PaddingLeft = UDim.new(0, 6); pad.PaddingRight = UDim.new(0, 6); pad.Parent = box
+
+    registerSync(function() box.Text = getter() or "" end)
+
+    box.FocusLost:Connect(function()
+        setter(box.Text)
+        if callback then callback(box.Text) end
+        syncAll()
+    end)
+    return row, box
+end
+
+local function makeSmallBtn(parent, name, cb)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.5, -3, 1, 0); btn.BorderSizePixel = 0
+    btn.Text = name; btn.TextSize = 11
+    btn.AutoButtonColor = true; btn.Parent = parent
+    addBtn(btn)
+    addText(btn); addFont(btn)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    btn.MouseButton1Click:Connect(cb)
+    hookButton(btn)
+    return btn
+end
+
+local function makeTrioBtn(parent, name, cb)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1/3, -3, 1, 0); btn.BorderSizePixel = 0
+    btn.Text = name; btn.TextSize = 11
+    btn.AutoButtonColor = true; btn.Parent = parent
+    addBtn(btn)
+    addText(btn); addFont(btn)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    btn.MouseButton1Click:Connect(cb)
+    hookButton(btn)
+    return btn
+end
+
+local function makeWideBtn(parent, name, cb)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 28); btn.BorderSizePixel = 0
+    btn.Text = name; btn.TextSize = 12
+    btn.AutoButtonColor = true; btn.Parent = parent
+    addBtn(btn)
+    addText(btn); addFont(btn)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    btn.MouseButton1Click:Connect(cb)
+    hookButton(btn)
+    return btn
 end
 
 local tabNames = { "Combat", "Game Customization", "Movement", "Music" }
@@ -892,28 +1045,41 @@ local tabButtons, tabFrames = {}, {}
 local function switchTab(name)
     for n, frame in pairs(tabFrames) do frame.Visible = (n == name) end
     for n, btn in pairs(tabButtons) do
-        if n == name then btn.BackgroundColor3 = Theme.Accent; btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        else btn.BackgroundColor3 = Theme.Button; btn.TextColor3 = Theme.Text end
+        if n == name then
+            btn.BackgroundColor3 = Theme.Accent
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            btn.BackgroundColor3 = Theme.Button
+            btn.TextColor3 = Theme.Text
+        end
     end
 end
 
-for _, name in ipairs(tabNames) do
+for i, name in ipairs(tabNames) do
     local tb = Instance.new("TextButton")
-    tb.Size = UDim2.new(1, 0, 0, 40); tb.BorderSizePixel = 0; tb.Text = name
-    tb.TextSize = 11; tb.AutoButtonColor = true; tb.TextWrapped = true; tb.Parent = tabBar
+    tb.Size = UDim2.new(1, 0, 0, 40)
+    tb.BorderSizePixel = 0; tb.Text = name
+    tb.TextSize = 11; tb.AutoButtonColor = true
+    tb.TextWrapped = true
+    tb.Parent = tabBar
     tb.BackgroundColor3 = Theme.Button; tb.TextColor3 = Theme.Text
+    addFont(tb)
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = tb
     tabButtons[name] = tb
     hookButton(tb)
 
     local sf = Instance.new("ScrollingFrame")
-    sf.Size = UDim2.new(1, 0, 1, 0); sf.BackgroundTransparency = 1; sf.BorderSizePixel = 0
-    sf.ScrollBarThickness = 4; sf.ScrollBarImageColor3 = Theme.Accent
-    sf.CanvasSize = UDim2.new(0, 0, 0, 0); sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sf.Size = UDim2.new(1, 0, 1, 0); sf.BackgroundTransparency = 1
+    sf.BorderSizePixel = 0; sf.ScrollBarThickness = 4
+    sf.ScrollBarImageColor3 = Theme.Accent
+    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
     sf.Visible = false; sf.Parent = contentFrame
     local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 5); layout.Parent = sf
+    layout.Padding = UDim.new(0, 5); layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = sf
     tabFrames[name] = sf
+
     tb.MouseButton1Click:Connect(function() switchTab(name) end)
 end
 
@@ -923,42 +1089,258 @@ local movementTab = tabFrames["Movement"]
 local musicTab = tabFrames["Music"]
 
 -- ===================== COMBAT =====================
-makeSectionHeader(combatTab, "AIMBOT")
-makeToggle(combatTab, "Aimbot Enabled", function() return Config.Aim.Enabled end, function(v) Config.Aim.Enabled = v end)
-makeSlider(combatTab, "FOV Radius", 10, 500, function() return Config.Aim.FOVRadius end, function(v) Config.Aim.FOVRadius = v end, true)
-makeToggle(combatTab, "Show FOV Circle", function() return Config.Aim.ShowFOV end, function(v) Config.Aim.ShowFOV = v end)
-makeSlider(combatTab, "Max Distance", 50, 2000, function() return Config.Aim.MaxDistance end, function(v) Config.Aim.MaxDistance = v end, true)
+makeSectionHeader(combatTab, "AIMBOT (CAMERA)")
+makeToggle(combatTab, "Aimbot Enabled",
+    function() return Config.Aim.Enabled end,
+    function(v) Config.Aim.Enabled = v end)
+
+local aimPartRow = Instance.new("Frame")
+aimPartRow.Size = UDim2.new(1, 0, 0, 46); aimPartRow.BorderSizePixel = 0
+aimPartRow.Parent = combatTab
+addBtn(aimPartRow)
+local aprc = Instance.new("UICorner"); aprc.CornerRadius = UDim.new(0, 6); aprc.Parent = aimPartRow
+
+local aprLbl = Instance.new("TextLabel")
+aprLbl.Size = UDim2.new(1, -24, 0, 18); aprLbl.Position = UDim2.new(0, 12, 0, 2)
+aprLbl.BackgroundTransparency = 1; aprLbl.Text = "Aim Part"
+aprLbl.TextSize = 12
+aprLbl.TextXAlignment = Enum.TextXAlignment.Left; aprLbl.Parent = aimPartRow
+addText(aprLbl); addFont(aprLbl)
+
+local aprRow = Instance.new("Frame")
+aprRow.Size = UDim2.new(1, -24, 0, 20); aprRow.Position = UDim2.new(0, 12, 0, 22)
+aprRow.BackgroundTransparency = 1; aprRow.Parent = aimPartRow
+local aprLayout = Instance.new("UIListLayout")
+aprLayout.FillDirection = Enum.FillDirection.Horizontal
+aprLayout.Padding = UDim.new(0, 4); aprLayout.SortOrder = Enum.SortOrder.LayoutOrder
+aprLayout.Parent = aprRow
+
+local aimPartBtns = {}
+local function syncAimParts()
+    for val, b in pairs(aimPartBtns) do
+        if Config.Aim.AimPart == val then
+            b.BackgroundColor3 = Theme.Accent
+            b.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            b.BackgroundColor3 = Theme.Button
+            b.TextColor3 = Theme.Text
+        end
+    end
+end
+
+for _, opt in ipairs({"Head", "Torso"}) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.5, -2, 1, 0); b.BorderSizePixel = 0
+    b.Text = opt; b.TextSize = 11; b.AutoButtonColor = true
+    b.Parent = aprRow
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 4); bc.Parent = b
+    table.insert(ThemeRefs.button, {el=b, p="BackgroundColor3"})
+    table.insert(ThemeRefs.text, {el=b, p="TextColor3"})
+    addFont(b)
+    b.BackgroundColor3 = Theme.Button
+    b.TextColor3 = Theme.Text
+    aimPartBtns[opt] = b
+    hookButton(b)
+    b.MouseButton1Click:Connect(function()
+        Config.Aim.AimPart = opt; syncAimParts()
+    end)
+end
+syncAimParts()
+registerSync(syncAimParts)
+
+makeSlider(combatTab, "FOV Radius (px)", 10, 500,
+    function() return Config.Aim.FOVRadius end,
+    function(v) Config.Aim.FOVRadius = v; fovCircle.Radius = v end, true)
+
+makeToggle(combatTab, "Show FOV Circle",
+    function() return Config.Aim.ShowFOV end,
+    function(v) Config.Aim.ShowFOV = v end)
+
+makeSlider(combatTab, "Max Distance (studs)", 50, 2000,
+    function() return Config.Aim.MaxDistance end,
+    function(v) Config.Aim.MaxDistance = v end, true)
 
 makeSectionHeader(combatTab, "ESP")
-makeToggle(combatTab, "ESP Enabled", function() return Config.ESP.Enabled end, function(v) Config.ESP.Enabled = v end)
-makeSlider(combatTab, "Highlight distance", 50, 2000, function() return Config.ESP.MaxDistForHighlight end, function(v) Config.ESP.MaxDistForHighlight = v end, true)
-makeSlider(combatTab, "Text size", 8, 32, function() return Config.ESP.TextSize end, function(v) Config.ESP.TextSize = v end, true)
+makeToggle(combatTab, "ESP Enabled",
+    function() return Config.ESP.Enabled end,
+    function(v) Config.ESP.Enabled = v end)
+makeSlider(combatTab, "Highlight distance", 50, 2000,
+    function() return Config.ESP.MaxDistForHighlight end,
+    function(v) Config.ESP.MaxDistForHighlight = v end, true)
+makeSlider(combatTab, "Text size", 8, 32,
+    function() return Config.ESP.TextSize end,
+    function(v) Config.ESP.TextSize = v end, true)
+
+makeSectionHeader(combatTab, "ESP ELEMENTS")
 makeToggle(combatTab, "Show Name", function() return Config.ESP.ShowName end, function(v) Config.ESP.ShowName = v end)
 makeToggle(combatTab, "Show Health", function() return Config.ESP.ShowHealth end, function(v) Config.ESP.ShowHealth = v end)
 makeToggle(combatTab, "Show Distance", function() return Config.ESP.ShowDistance end, function(v) Config.ESP.ShowDistance = v end)
 
+makeSectionHeader(combatTab, "WHITELIST HIGHLIGHT")
+makeToggle(combatTab, "Whitelist highlight enabled",
+    function() return Config.ESP.WhitelistHighlight.Enabled end,
+    function(v) Config.ESP.WhitelistHighlight.Enabled = v end)
+
 makeSectionHeader(combatTab, "SPECTATE")
-makeToggle(combatTab, "Spectate Enabled", function() return Spectate.Enabled end, function(v)
-    if v then
-        local list = getSpectateList()
-        if #list > 0 then setSpectateTarget(list[1]) end
-    else stopSpectate() end
+makeToggle(combatTab, "Spectate Enabled",
+    function() return Spectate.Enabled end,
+    function(v)
+        if v then
+            local list = getSpectateList()
+            if #list > 0 then setSpectateTarget(list[1]) end
+        else stopSpectate() end
+    end,
+    function() if refreshSpectateList then refreshSpectateList() end end)
+
+makeToggle(combatTab, "Auto-switch on death",
+    function() return Config.Spectate.AutoSwitchOnDeath end,
+    function(v) Config.Spectate.AutoSwitchOnDeath = v end)
+
+local specBtnRow = Instance.new("Frame")
+specBtnRow.Size = UDim2.new(1, 0, 0, 26); specBtnRow.BackgroundTransparency = 1
+specBtnRow.Parent = combatTab
+local sbLayout = Instance.new("UIListLayout")
+sbLayout.FillDirection = Enum.FillDirection.Horizontal
+sbLayout.Padding = UDim.new(0, 6); sbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+sbLayout.Parent = specBtnRow
+
+makeSmallBtn(specBtnRow, "◀ Prev", function() spectateNext(-1); refreshSpectateList() end)
+makeSmallBtn(specBtnRow, "Next ▶", function() spectateNext(1); refreshSpectateList() end)
+
+local specListFrame = Instance.new("Frame")
+specListFrame.Size = UDim2.new(1, 0, 0, 0); specListFrame.AutomaticSize = Enum.AutomaticSize.Y
+specListFrame.BorderSizePixel = 0; specListFrame.Parent = combatTab
+addPanel(specListFrame)
+local slc = Instance.new("UICorner"); slc.CornerRadius = UDim.new(0, 6); slc.Parent = specListFrame
+local slLayout = Instance.new("UIListLayout")
+slLayout.Padding = UDim.new(0, 2); slLayout.SortOrder = Enum.SortOrder.LayoutOrder
+slLayout.Parent = specListFrame
+local slPad = Instance.new("UIPadding")
+slPad.PaddingTop = UDim.new(0, 4); slPad.PaddingBottom = UDim.new(0, 4)
+slPad.PaddingLeft = UDim.new(0, 4); slPad.PaddingRight = UDim.new(0, 4)
+slPad.Parent = specListFrame
+
+function refreshSpectateList()
+    for _, child in ipairs(specListFrame:GetChildren()) do
+        if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then child:Destroy() end
+    end
+    local players = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(players, p) end
+    end
+    if #players == 0 then
+        local e = Instance.new("TextLabel")
+        e.Size = UDim2.new(1, 0, 0, 20); e.BackgroundTransparency = 1
+        e.Text = "No players"; e.TextSize = 11
+        e.TextColor3 = Color3.fromRGB(170, 170, 170); e.Parent = specListFrame
+        addFont(e); return
+    end
+    for _, p in ipairs(players) do
+        local char = p.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local alive = hum and hum.Health > 0
+        local isTarget = (Spectate.Target == p)
+        local inWl = Config.Aim.Whitelist[p.Name] == true
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 22); btn.BorderSizePixel = 0
+        btn.Text = ""; btn.AutoButtonColor = true; btn.Parent = specListFrame
+        btn.BackgroundColor3 = isTarget and Theme.Accent or Theme.Button
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 4); c.Parent = btn
+        hookButton(btn)
+
+        local nl = Instance.new("TextLabel")
+        nl.Size = UDim2.new(1, -110, 1, 0); nl.Position = UDim2.new(0, 8, 0, 0)
+        nl.BackgroundTransparency = 1
+        nl.Text = (isTarget and "▶ " or "") .. p.Name .. (inWl and "  [WL]" or "")
+        nl.TextColor3 = Theme.Text; nl.TextSize = 11
+        nl.TextXAlignment = Enum.TextXAlignment.Left; nl.Parent = btn
+        addFont(nl)
+
+        local wlBtn = Instance.new("TextButton")
+        wlBtn.Size = UDim2.new(0, 32, 0, 18); wlBtn.Position = UDim2.new(1, -100, 0, 2)
+        wlBtn.BackgroundColor3 = inWl and Color3.fromRGB(100, 40, 40) or Color3.fromRGB(60, 60, 60)
+        wlBtn.BorderSizePixel = 0; wlBtn.Text = inWl and "-WL" or "+WL"
+        wlBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        wlBtn.TextSize = 9; wlBtn.Parent = btn
+        addFont(wlBtn)
+        local wlc2 = Instance.new("UICorner"); wlc2.CornerRadius = UDim.new(0, 4); wlc2.Parent = wlBtn
+        hookButton(wlBtn)
+
+        wlBtn.MouseButton1Click:Connect(function()
+            if Config.Aim.Whitelist[p.Name] then Config.Aim.Whitelist[p.Name] = nil
+            else Config.Aim.Whitelist[p.Name] = true end
+            refreshSpectateList(); if refreshWhitelistUI then refreshWhitelistUI() end
+        end)
+
+        local sl = Instance.new("TextLabel")
+        sl.Size = UDim2.new(0, 60, 1, 0); sl.Position = UDim2.new(1, -64, 0, 0)
+        sl.BackgroundTransparency = 1
+        sl.Text = alive and ("HP " .. math.floor(hum.Health)) or "DEAD"
+        sl.TextColor3 = alive and Color3.fromRGB(200, 200, 200) or Color3.fromRGB(200, 100, 100)
+        sl.TextSize = 10
+        sl.TextXAlignment = Enum.TextXAlignment.Right; sl.Parent = btn
+        addFont(sl)
+
+        btn.MouseButton1Click:Connect(function()
+            if alive then setSpectateTarget(p); refreshSpectateList() end
+        end)
+    end
+end
+
+refreshSpectateList()
+
+Players.PlayerAdded:Connect(function()
+    task.wait(1); refreshSpectateList(); if refreshWhitelistUI then refreshWhitelistUI() end
 end)
-makeToggle(combatTab, "Auto-switch on death", function() return Config.Spectate.AutoSwitchOnDeath end, function(v) Config.Spectate.AutoSwitchOnDeath = v end)
+Players.PlayerRemoving:Connect(function()
+    task.wait(0.1); refreshSpectateList(); if refreshWhitelistUI then refreshWhitelistUI() end
+end)
 
--- ===================== GAME CUSTOMIZATION (Whitelist) =====================
-makeSectionHeader(gameCustTab, "WHITELIST")
+task.spawn(function()
+    while true do
+        task.wait(1)
+        if main.Visible then refreshSpectateList() end
+    end
+end)
 
-local wlListFrame = Instance.new("Frame")
-wlListFrame.Size = UDim2.new(1, 0, 0, 0); wlListFrame.AutomaticSize = Enum.AutomaticSize.Y
+-- ===================== GAME CUSTOMIZATION =====================
+makeSectionHeader(gameCustTab, "WHITELIST Aimbot ignores these players")
+
+local wlListFrame
+local refreshWhitelistUI
+
+makeTextBox(gameCustTab, "Add player (name + Enter)",
+    function() return "" end,
+    function() end,
+    function(text)
+        if not text or text == "" then return end
+        local name = text:gsub("%s", "")
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p.Name:lower() == name:lower() then name = p.Name; break end
+        end
+        Config.Aim.Whitelist[name] = true
+        if refreshWhitelistUI then refreshWhitelistUI() end
+        if refreshSpectateList then refreshSpectateList() end
+    end, "player name + Enter")
+
+wlListFrame = Instance.new("Frame")
+wlListFrame.Size = UDim2.new(1, 0, 0, 0)
+wlListFrame.AutomaticSize = Enum.AutomaticSize.Y
 wlListFrame.BorderSizePixel = 0; wlListFrame.Parent = gameCustTab
-wlListFrame.BackgroundColor3 = Theme.Panel
+addPanel(wlListFrame)
 local wlc = Instance.new("UICorner"); wlc.CornerRadius = UDim.new(0, 6); wlc.Parent = wlListFrame
-local wlLayout = Instance.new("UIListLayout"); wlLayout.Padding = UDim.new(0, 2); wlLayout.Parent = wlListFrame
+local wlLayout = Instance.new("UIListLayout")
+wlLayout.Padding = UDim.new(0, 2); wlLayout.SortOrder = Enum.SortOrder.LayoutOrder
+wlLayout.Parent = wlListFrame
+local wlPad = Instance.new("UIPadding")
+wlPad.PaddingTop = UDim.new(0, 4); wlPad.PaddingBottom = UDim.new(0, 4)
+wlPad.PaddingLeft = UDim.new(0, 4); wlPad.PaddingRight = UDim.new(0, 4)
+wlPad.Parent = wlListFrame
 
-local function refreshWhitelistUI()
+refreshWhitelistUI = function()
     for _, child in ipairs(wlListFrame:GetChildren()) do
-        if not child:IsA("UIListLayout") then child:Destroy() end
+        if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then child:Destroy() end
     end
     local names = {}
     for n in pairs(Config.Aim.Whitelist) do table.insert(names, n) end
@@ -968,66 +1350,103 @@ local function refreshWhitelistUI()
         e.Size = UDim2.new(1, 0, 0, 20); e.BackgroundTransparency = 1
         e.Text = "List is empty"; e.TextSize = 11
         e.TextColor3 = Color3.fromRGB(170, 170, 170); e.Parent = wlListFrame
-        return
+        addFont(e); return
     end
     for _, name in ipairs(names) do
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, 0, 0, 20); row.BorderSizePixel = 0; row.Parent = wlListFrame
-        row.BackgroundColor3 = Theme.Button
+        addBtn(row)
+        local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 4); rc.Parent = row
+
+        local inGame = false
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p.Name == name then inGame = true; break end
+        end
+
         local nl = Instance.new("TextLabel")
-        nl.Size = UDim2.new(1, -30, 1, 0); nl.Position = UDim2.new(0, 8, 0, 0)
-        nl.BackgroundTransparency = 1; nl.Text = name; nl.TextSize = 11
-        nl.TextColor3 = Theme.Text; nl.TextXAlignment = Enum.TextXAlignment.Left; nl.Parent = row
+        nl.Size = UDim2.new(1, -40, 1, 0); nl.Position = UDim2.new(0, 8, 0, 0)
+        nl.BackgroundTransparency = 1
+        nl.Text = name .. (inGame and "" or "  (not in game)")
+        nl.TextSize = 11
+        nl.TextColor3 = inGame and Theme.Text or Color3.fromRGB(170, 170, 170)
+        nl.TextXAlignment = Enum.TextXAlignment.Left; nl.Parent = row
+        addFont(nl)
+
         local rb = Instance.new("TextButton")
         rb.Size = UDim2.new(0, 20, 0, 16); rb.Position = UDim2.new(1, -22, 0, 2)
         rb.BackgroundColor3 = Color3.fromRGB(120, 40, 40); rb.BorderSizePixel = 0
-        rb.Text = "X"; rb.TextSize = 11; rb.Parent = row
+        rb.Text = "X"; rb.TextColor3 = Color3.fromRGB(255, 255, 255)
+        rb.TextSize = 11; rb.Parent = row
+        addFont(rb)
+        local rbc = Instance.new("UICorner"); rbc.CornerRadius = UDim.new(0, 4); rbc.Parent = rb
+        hookButton(rb)
+
         rb.MouseButton1Click:Connect(function()
             Config.Aim.Whitelist[name] = nil
             refreshWhitelistUI()
+            if refreshSpectateList then refreshSpectateList() end
         end)
     end
 end
 
-local wlInput = Instance.new("TextBox")
-wlInput.Size = UDim2.new(1, 0, 0, 26); wlInput.PlaceholderText = "player name + Enter"
-wlInput.Parent = gameCustTab; wlInput.BackgroundColor3 = Theme.Button
-wlInput.TextColor3 = Theme.Text; wlInput.TextSize = 11
-wlInput.FocusLost:Connect(function()
-    if wlInput.Text ~= "" then
-        Config.Aim.Whitelist[wlInput.Text] = true
-        wlInput.Text = ""
-        refreshWhitelistUI()
+local wlBtnRow = Instance.new("Frame")
+wlBtnRow.Size = UDim2.new(1, 0, 0, 26); wlBtnRow.BackgroundTransparency = 1
+wlBtnRow.Parent = gameCustTab
+local wlBtnLayout = Instance.new("UIListLayout")
+wlBtnLayout.FillDirection = Enum.FillDirection.Horizontal
+wlBtnLayout.Padding = UDim.new(0, 6); wlBtnLayout.SortOrder = Enum.SortOrder.LayoutOrder
+wlBtnLayout.Parent = wlBtnRow
+
+makeTrioBtn(wlBtnRow, "Add All", function()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then Config.Aim.Whitelist[p.Name] = true end
     end
+    refreshWhitelistUI(); if refreshSpectateList then refreshSpectateList() end
+end)
+makeTrioBtn(wlBtnRow, "Refresh", function()
+    refreshWhitelistUI()
+    if refreshSpectateList then refreshSpectateList() end
+end)
+makeTrioBtn(wlBtnRow, "Clear", function()
+    Config.Aim.Whitelist = {}
+    refreshWhitelistUI(); if refreshSpectateList then refreshSpectateList() end
 end)
 
 refreshWhitelistUI()
 
--- ===================== MOVEMENT (Reset) =====================
+-- ===================== MOVEMENT (RESET) =====================
 makeSectionHeader(movementTab, "RESET")
+
 local resetBtn = Instance.new("TextButton")
-resetBtn.Size = UDim2.new(1, 0, 0, 28); resetBtn.Text = "Reset Character (X)"
-resetBtn.BackgroundColor3 = Theme.Button; resetBtn.TextColor3 = Theme.Text
+resetBtn.Size = UDim2.new(1, 0, 0, 28)
+resetBtn.BorderSizePixel = 0
+resetBtn.Text = "Reset Character (X)"
+resetBtn.TextSize = 12
+resetBtn.AutoButtonColor = false
 resetBtn.Parent = movementTab
-resetBtn.MouseButton1Click:Connect(function()
+addBtn(resetBtn); addText(resetBtn); addFont(resetBtn)
+local resetBtnc = Instance.new("UICorner"); resetBtnc.CornerRadius = UDim.new(0, 6); resetBtnc.Parent = resetBtn
+hookButton(resetBtn)
+
+local function doResetCharacter()
     local char = LocalPlayer.Character
-    if char then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.Health = 0 end
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health > 0 then
+        hum.Health = 0
     end
-end)
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
+end
+
+resetBtn.MouseButton1Click:Connect(doResetCharacter)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
     if input.KeyCode == Enum.KeyCode.X then
-        local char = LocalPlayer.Character
-        if char then
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum then hum.Health = 0 end
-        end
+        doResetCharacter()
     end
 end)
 
--- ===================== MUSIC =====================
+-- ===================== MUSIC TAB =====================
 local MUSIC_LIST = {
     { name = "Clair de Lune",  id = "1838457617" },
     { name = "Stadium Rave",   id = "1846368080" },
@@ -1040,28 +1459,145 @@ local MUSIC_LIST = {
     { name = "Fire Fight A",           id = "1845805363" },
 }
 
-makeSectionHeader(musicTab, "MUSIC PLAYER")
 local currentMusicSound = nil
-local function playMusic(id)
-    if currentMusicSound then currentMusicSound:Destroy() end
-    currentMusicSound = Instance.new("Sound")
-    currentMusicSound.SoundId = "rbxassetid://" .. id
-    currentMusicSound.Parent = SoundService
-    currentMusicSound:Play()
+local currentMusicId = nil
+local musicPlaying = false
+local musicVolumes = {}
+local musicLoopEnabled = true
+local musicShuffleEnabled = false
+
+makeSectionHeader(musicTab, "MUSIC PLAYER")
+
+local nowPlayingLbl = Instance.new("TextLabel")
+nowPlayingLbl.Size = UDim2.new(1, 0, 0, 20); nowPlayingLbl.BackgroundTransparency = 1
+nowPlayingLbl.Text = "Now playing: nothing"
+nowPlayingLbl.TextColor3 = Theme.Text
+nowPlayingLbl.TextSize = 11
+nowPlayingLbl.TextXAlignment = Enum.TextXAlignment.Left
+nowPlayingLbl.Parent = musicTab
+addFont(nowPlayingLbl)
+
+local function getSongNameById(id)
+    for _, s in ipairs(MUSIC_LIST) do
+        if tostring(s.id) == tostring(id) then return s.name or tostring(id) end
+    end
+    return tostring(id)
 end
+
+local function stopMusic()
+    if currentMusicSound then
+        pcall(function() currentMusicSound:Stop() end)
+        pcall(function() currentMusicSound:Destroy() end)
+        currentMusicSound = nil
+    end
+    musicPlaying = false
+    currentMusicId = nil
+end
+
+local function playMusic(songId)
+    stopMusic()
+    currentMusicSound = Instance.new("Sound")
+    currentMusicSound.SoundId = "rbxassetid://" .. tostring(songId)
+    local vol = musicVolumes[tostring(songId)]
+    currentMusicSound.Volume = vol or 0.5
+    currentMusicSound.Looped = musicLoopEnabled and not musicShuffleEnabled
+    currentMusicSound.Parent = SoundService
+    pcall(function() currentMusicSound:Play() end)
+    musicPlaying = true
+    currentMusicId = tostring(songId)
+end
+
+local musicBtnRow = Instance.new("Frame")
+musicBtnRow.Size = UDim2.new(1, 0, 0, 26); musicBtnRow.BackgroundTransparency = 1
+musicBtnRow.Parent = musicTab
+local mbLayout = Instance.new("UIListLayout")
+mbLayout.FillDirection = Enum.FillDirection.Horizontal
+mbLayout.Padding = UDim.new(0, 6); mbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+mbLayout.Parent = musicBtnRow
+
+makeSmallBtn(musicBtnRow, "Stop Music", function()
+    stopMusic()
+    nowPlayingLbl.Text = "Now playing: nothing"
+end)
+
+makeSmallBtn(musicBtnRow, "Resume", function()
+    if currentMusicId and not musicPlaying then
+        playMusic(currentMusicId)
+        nowPlayingLbl.Text = "Now playing: " .. getSongNameById(currentMusicId)
+    end
+end)
+
+makeToggle(musicTab, "Loop Music",
+    function() return musicLoopEnabled end,
+    function(v) musicLoopEnabled = v end,
+    function(v)
+        if currentMusicSound then currentMusicSound.Looped = v and not musicShuffleEnabled end
+    end)
+
+makeToggle(musicTab, "Random Shuffle",
+    function() return musicShuffleEnabled end,
+    function(v) musicShuffleEnabled = v end,
+    function(v)
+        if currentMusicSound then currentMusicSound.Looped = musicLoopEnabled and not v end
+    end)
+
+makeSectionHeader(musicTab, "ID LIST")
+
+local musicScroll = Instance.new("ScrollingFrame")
+musicScroll.Size = UDim2.new(1, 0, 0, 300)
+musicScroll.BackgroundTransparency = 1
+musicScroll.BorderSizePixel = 0
+musicScroll.ScrollBarThickness = 4
+musicScroll.ScrollBarImageColor3 = Theme.Accent
+musicScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+musicScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+musicScroll.Parent = musicTab
+local msLayout = Instance.new("UIListLayout")
+msLayout.Padding = UDim.new(0, 3); msLayout.SortOrder = Enum.SortOrder.LayoutOrder
+msLayout.Parent = musicScroll
 
 for _, song in ipairs(MUSIC_LIST) do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, 0, 0, 26); b.Text = song.name
-    b.BackgroundColor3 = Theme.Button; b.TextColor3 = Theme.Text
-    b.Parent = musicTab
-    b.MouseButton1Click:Connect(function() playMusic(song.id) end)
+    if musicVolumes[song.id] == nil then musicVolumes[song.id] = 0.5 end
+
+    local playBtn = Instance.new("TextButton")
+    playBtn.Size = UDim2.new(1, 0, 0, 26)
+    playBtn.BorderSizePixel = 0
+    playBtn.Text = song.name .. "  [" .. song.id .. "]"
+    playBtn.TextSize = 11
+    playBtn.TextXAlignment = Enum.TextXAlignment.Left
+    playBtn.AutoButtonColor = true
+    playBtn.Parent = musicScroll
+    addBtn(playBtn)
+    addText(playBtn)
+    addFont(playBtn)
+    local pbc = Instance.new("UICorner"); pbc.CornerRadius = UDim.new(0, 4); pbc.Parent = playBtn
+    local ppad = Instance.new("UIPadding")
+    ppad.PaddingLeft = UDim.new(0, 6); ppad.Parent = playBtn
+    hookButton(playBtn)
+    playBtn.MouseButton1Click:Connect(function()
+        playMusic(song.id)
+        nowPlayingLbl.Text = "Now playing: " .. song.name
+    end)
 end
 
+makeSectionHeader(musicTab, "VOLUME")
+
+makeSlider(musicTab, "Music Volume", 0, 1,
+    function() return currentMusicSound and currentMusicSound.Volume or 0.5 end,
+    function(v)
+        if currentMusicSound then currentMusicSound.Volume = v end
+        if currentMusicId then musicVolumes[currentMusicId] = v end
+    end, false, nil, true)
+
+-- ===================== START =====================
 switchTab("Combat")
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
+syncAll()
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
     if input.KeyCode == Enum.KeyCode.F1 then main.Visible = not main.Visible end
 end)
 
-showNotification("DokooHub", "Loaded", 3, false)
+print("[DokooHub by Dokoo2] Loaded. F1 to toggle menu.")
+
+showNotification("DokooHub", "Script successfully loaded", 5, false)
