@@ -11,7 +11,7 @@ _G.dokoo_hub_loaded = true
 
 pcall(function()
     local pg = (type(gethui) == "function" and select(2, pcall(gethui))) or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
-    for _, name in ipairs({"DokooHubMenu", "DokooHubCursor", "DokooHubChangelog", "DokooHubSplash", "DokooHubWrongGame", "DokooHubNotif", "DokooHubHelpOverlay", "DokooMarkerRename"}) do
+    for _, name in ipairs({"DokooHubMenu", "DokooHubCursor", "DokooHubChangelog", "DokooHubSplash", "DokooHubWrongGame", "DokooHubNotif", "DokooHubHelpOverlay", "DokooMarkerRename", "DokooHubTerrainMini"}) do
         local old = pg:FindFirstChild(name)
         if old then old:Destroy() end
     end
@@ -24,7 +24,6 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
-local Stats = game:GetService("Stats")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 local Mouse = LocalPlayer:GetMouse()
@@ -39,7 +38,6 @@ end
 
 local function playClick() end
 local function playKill() end
-
 local function hookButton(btn)
     if not btn or not btn:IsA("TextButton") then return end
     btn.MouseButton1Click:Connect(playClick)
@@ -53,16 +51,10 @@ local function watchVictim(victim)
         if not hum then return end
         hum.Died:Connect(function()
             local killer = hum:FindFirstChild("creator")
-            if killer and killer.Value == LocalPlayer then
-                playKill()
-                return
-            end
-            if SpectateRef.Target and killer and killer.Value == SpectateRef.Target then
-                playKill()
-            end
+            if killer and killer.Value == LocalPlayer then playKill(); return end
+            if SpectateRef.Target and killer and killer.Value == SpectateRef.Target then playKill() end
         end)
     end
-
     victim.CharacterAdded:Connect(onChar)
     if victim.Character then onChar(victim.Character) end
 end
@@ -74,6 +66,7 @@ Players.PlayerAdded:Connect(function(p)
     if p ~= LocalPlayer then watchVictim(p) end
 end)
 
+-- ===================== SPLASH =====================
 local function showSplash()
     local splashGui = Instance.new("ScreenGui")
     splashGui.Name = "DokooHubSplash"
@@ -189,8 +182,7 @@ local function showSplash()
         local conn
         conn = RunService.RenderStepped:Connect(function()
             local t = math.clamp((tick() - startTime) / duration, 0, 1)
-            local eased = 1 - (1 - t) ^ 3
-            currentProgress = startProgress + (target - startProgress) * eased
+            currentProgress = startProgress + (target - startProgress) * t
             setProgress(currentProgress)
             if t >= 1 and conn then
                 conn:Disconnect()
@@ -201,18 +193,31 @@ local function showSplash()
         task.wait(duration)
     end
 
-    local steps = {
-        { target = 0.43, duration = 1.2, pause = 0.5 },
-        { target = 0.79, duration = 1.6, pause = 1.2 },
-        { target = 0.97, duration = 1.0, pause = 0.4 },
-        { target = 1.00, duration = 0.6, pause = 0.0 },
-    }
+    local SPEED = 0.20
+    local PAUSE_MIN, PAUSE_MAX = 0.6, 1.4
 
-    for _, step in ipairs(steps) do
-        animateTo(step.target, step.duration)
-        if step.pause > 0 then
+    local stops = {}
+    local count = math.random(3, 5)
+    local pool = {}
+    for p = 8, 92 do table.insert(pool, p / 100) end
+    for i = 1, count do
+        if #pool == 0 then break end
+        local idx = math.random(1, #pool)
+        table.insert(stops, pool[idx])
+        table.remove(pool, idx)
+    end
+    table.sort(stops)
+    table.insert(stops, 1.0)
+
+    for i, target in ipairs(stops) do
+        local delta = target - currentProgress
+        if delta > 0 then
+            local duration = delta / SPEED
+            animateTo(target, duration)
+        end
+        if i < #stops then
             setPhrase(pickRandomPhrase())
-            task.wait(step.pause)
+            task.wait(PAUSE_MIN + math.random() * (PAUSE_MAX - PAUSE_MIN))
         end
     end
 
@@ -747,94 +752,6 @@ task.spawn(function()
     end
 end)
 
-local clGui = Instance.new("ScreenGui")
-clGui.Name = "DokooHubChangelog"
-clGui.ResetOnSpawn = false
-clGui.IgnoreGuiInset = true
-clGui.DisplayOrder = 101
-clGui.Enabled = false
-clGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-clGui.Parent = guiParent
-
-local clBackdrop = Instance.new("TextButton")
-clBackdrop.Size = UDim2.new(1, 0, 1, 0)
-clBackdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-clBackdrop.BackgroundTransparency = 0.4
-clBackdrop.BorderSizePixel = 0
-clBackdrop.Text = ""
-clBackdrop.AutoButtonColor = false
-clBackdrop.ZIndex = 1
-clBackdrop.Parent = clGui
-
-local clCard = Instance.new("Frame")
-clCard.Size = UDim2.new(0, 460, 0, 360)
-clCard.Position = UDim2.new(0.5, -230, 0.5, -180)
-clCard.BorderSizePixel = 0
-clCard.Active = true
-clCard.ZIndex = 2
-clCard.Parent = clGui
-addPanel(clCard)
-local clcc = Instance.new("UICorner"); clcc.CornerRadius = UDim.new(0, 10); clcc.Parent = clCard
-local clcs = Instance.new("UIStroke"); clcs.Thickness = 1.5; clcs.Parent = clCard
-addStroke(clcs)
-
-local clTitleBar = Instance.new("Frame")
-clTitleBar.Size = UDim2.new(1, 0, 0, 34)
-clTitleBar.BorderSizePixel = 0
-clTitleBar.ZIndex = 3
-clTitleBar.Parent = clCard
-addBg(clTitleBar)
-local cltbc = Instance.new("UICorner"); cltbc.CornerRadius = UDim.new(0, 10); cltbc.Parent = clTitleBar
-
-local clTitle = Instance.new("TextLabel")
-clTitle.Size = UDim2.new(1, -50, 1, 0); clTitle.Position = UDim2.new(0, 12, 0, 0)
-clTitle.BackgroundTransparency = 1; clTitle.Text = "Changelog"
-clTitle.TextSize = 13; clTitle.TextXAlignment = Enum.TextXAlignment.Left
-clTitle.ZIndex = 4
-clTitle.Parent = clTitleBar
-addText(clTitle); addFont(clTitle)
-
-local clCloseBtn = Instance.new("TextButton")
-clCloseBtn.Size = UDim2.new(0, 26, 0, 26); clCloseBtn.Position = UDim2.new(1, -32, 0, 4)
-clCloseBtn.BorderSizePixel = 0
-clCloseBtn.Text = "X"; clCloseBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
-clCloseBtn.TextSize = 14; clCloseBtn.Font = Enum.Font.GothamBold
-clCloseBtn.AutoButtonColor = true
-clCloseBtn.BackgroundColor3 = Color3.fromRGB(140, 45, 45)
-clCloseBtn.Active = true
-clCloseBtn.ZIndex = 10
-clCloseBtn.Parent = clTitleBar
-addFont(clCloseBtn)
-local clc = Instance.new("UICorner"); clc.CornerRadius = UDim.new(0, 4); clc.Parent = clCloseBtn
-hookButton(clCloseBtn)
-
-local clBody = Instance.new("TextLabel")
-clBody.Size = UDim2.new(1, -24, 1, -50); clBody.Position = UDim2.new(0, 12, 0, 42)
-clBody.BackgroundTransparency = 1
-clBody.Text = ""
-clBody.TextColor3 = Theme.Text
-clBody.TextSize = 12
-clBody.TextWrapped = true
-clBody.TextXAlignment = Enum.TextXAlignment.Left
-clBody.TextYAlignment = Enum.TextYAlignment.Top
-clBody.ZIndex = 3
-clBody.Parent = clCard
-addFont(clBody)
-
-local function openChangelog() clGui.Enabled = true end
-local function closeChangelog() clGui.Enabled = false end
-
-clCloseBtn.MouseEnter:Connect(function() clCloseBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60) end)
-clCloseBtn.MouseLeave:Connect(function() clCloseBtn.BackgroundColor3 = Color3.fromRGB(140, 45, 45) end)
-clCloseBtn.MouseButton1Click:Connect(closeChangelog)
-clBackdrop.MouseButton1Click:Connect(closeChangelog)
-hookButton(clBackdrop)
-
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if input.KeyCode == Enum.KeyCode.Escape and clGui.Enabled then closeChangelog() end
-end)
-
 local espHighlights, espBillboards = {}, {}
 
 local function cleanupESPForPlayer(player)
@@ -959,7 +876,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- ===================== FOV CIRCLE (Drawing) =====================
+-- ===================== FOV CIRCLE =====================
 local fovCircle = Drawing.new("Circle")
 fovCircle.Radius = Config.Aim.FOVRadius
 fovCircle.Thickness = 1.5
@@ -979,7 +896,7 @@ RunService.RenderStepped:Connect(function()
     fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 end)
 
--- ===================== AIMBOT (камера, как в DokooAim) =====================
+-- ===================== AIMBOT (камера) =====================
 RunService.RenderStepped:Connect(function()
     if not Config.Aim.Enabled then return end
 
@@ -1001,7 +918,6 @@ RunService.RenderStepped:Connect(function()
         local hum = ch:FindFirstChildOfClass("Humanoid")
         if not hum or hum.Health <= 0 then continue end
 
-        -- Fallback для AimPart (как в DokooHub)
         local part
         if Config.Aim.AimPart == "Head" then
             part = ch:FindFirstChild("Head")
@@ -1138,6 +1054,272 @@ local function setForceSpeedEnabled(enabled)
     end
 end
 
+-- ===================== TERRAIN MODE =====================
+local TerrainMode = {
+    Active = false,
+    Connection = nil,
+    AlignPos = nil,
+    AlignOri = nil,
+    Attachment = nil,
+    LastSurfaceY = nil,
+    DepthBelowTerrain = 2.5,
+    SurfaceOffset = 2,
+    DashInterval = 5,
+    MoveSpeed = 30,
+    RayHeight = 2000,
+    DashHoldTime = 0.1,
+    NoclipConn = nil,
+}
+
+local function tm_getHRP()
+    local char = LocalPlayer.Character
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function tm_getHumanoid()
+    local char = LocalPlayer.Character
+    return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function tm_setCollision(state)
+    local char = LocalPlayer.Character
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then part.CanCollide = state end
+    end
+end
+
+local function tm_startNoclip()
+    if TerrainMode.NoclipConn then return end
+    TerrainMode.NoclipConn = RunService.Stepped:Connect(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end)
+end
+
+local function tm_stopNoclip()
+    if TerrainMode.NoclipConn then
+        TerrainMode.NoclipConn:Disconnect()
+        TerrainMode.NoclipConn = nil
+    end
+end
+
+local function tm_getFloorSurfaceY(hrp)
+    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y - 1, hrp.Position.Z)
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Include
+    rp.FilterDescendantsInstances = { workspace.Terrain }
+    rp.IgnoreWater = true
+    local result = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight, 0), rp)
+    if result then
+        TerrainMode.LastSurfaceY = result.Position.Y
+        return result.Position.Y
+    end
+    local rp2 = RaycastParams.new()
+    rp2.FilterType = Enum.RaycastFilterType.Exclude
+    rp2.FilterDescendantsInstances = { LocalPlayer.Character }
+    rp2.IgnoreWater = true
+    local result2 = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight, 0), rp2)
+    if result2 then
+        TerrainMode.LastSurfaceY = result2.Position.Y
+        return result2.Position.Y
+    end
+    return TerrainMode.LastSurfaceY
+end
+
+local function tm_getNearestSurfaceY(hrp)
+    local below = tm_getFloorSurfaceY(hrp)
+    if below then return below end
+    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + TerrainMode.RayHeight, hrp.Position.Z)
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Include
+    rp.FilterDescendantsInstances = { workspace.Terrain }
+    rp.IgnoreWater = true
+    local result = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight * 2, 0), rp)
+    if result then
+        TerrainMode.LastSurfaceY = result.Position.Y
+        return result.Position.Y
+    end
+    local rp2 = RaycastParams.new()
+    rp2.FilterType = Enum.RaycastFilterType.Exclude
+    rp2.FilterDescendantsInstances = { LocalPlayer.Character }
+    rp2.IgnoreWater = true
+    local result2 = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight * 2, 0), rp2)
+    if result2 then
+        TerrainMode.LastSurfaceY = result2.Position.Y
+        return result2.Position.Y
+    end
+    return TerrainMode.LastSurfaceY
+end
+
+local function tm_createAligns(hrp)
+    if TerrainMode.AlignPos then TerrainMode.AlignPos:Destroy() end
+    if TerrainMode.AlignOri then TerrainMode.AlignOri:Destroy() end
+    if TerrainMode.Attachment then TerrainMode.Attachment:Destroy() end
+
+    local att = Instance.new("Attachment")
+    att.Name = "TerrainModeAttachment"
+    att.Parent = hrp
+
+    local ap = Instance.new("AlignPosition")
+    ap.Name = "TerrainModeAlign"
+    ap.Attachment0 = att
+    ap.Mode = Enum.PositionAlignmentMode.OneAttachment
+    ap.Position = hrp.Position
+    ap.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+    ap.MaxAxesForce = Vector3.new(0, math.huge, 0)
+    ap.MaxVelocity = math.huge
+    ap.Responsiveness = 200
+    ap.ApplyAtCenterOfMass = false
+    ap.Parent = hrp
+
+    local ao = Instance.new("AlignOrientation")
+    ao.Name = "TerrainModeAlignOri"
+    ao.Attachment0 = att
+    ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
+    ao.CFrame = hrp.CFrame
+    ao.MaxTorque = math.huge
+    ao.MaxAngularVelocity = math.huge
+    ao.Responsiveness = 200
+    ao.Parent = hrp
+
+    TerrainMode.AlignPos = ap
+    TerrainMode.AlignOri = ao
+    TerrainMode.Attachment = att
+end
+
+local function tm_destroyAligns()
+    local hrp = tm_getHRP()
+    if hrp then
+        local ap = hrp:FindFirstChild("TerrainModeAlign")
+        if ap then ap:Destroy() end
+        local ao = hrp:FindFirstChild("TerrainModeAlignOri")
+        if ao then ao:Destroy() end
+        local att = hrp:FindFirstChild("TerrainModeAttachment")
+        if att then att:Destroy() end
+    end
+    TerrainMode.AlignPos = nil
+    TerrainMode.AlignOri = nil
+    TerrainMode.Attachment = nil
+end
+
+local function tm_setMode(state)
+    if state == TerrainMode.Active then return end
+    TerrainMode.Active = state
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if state then
+        tm_setCollision(false)
+        tm_startNoclip()
+        if hum then hum.PlatformStand = true end
+
+        local hrp = tm_getHRP()
+        if not hrp then return end
+
+        TerrainMode.LastSurfaceY = nil
+        local floorY = tm_getFloorSurfaceY(hrp)
+        if floorY then
+            hrp.CFrame = CFrame.new(hrp.Position.X, floorY - TerrainMode.DepthBelowTerrain, hrp.Position.Z) * hrp.CFrame.Rotation
+        end
+        task.wait(0.05)
+
+        tm_createAligns(hrp)
+
+        local nextDash = tick() + TerrainMode.DashInterval
+        local dashState = "idle"
+        local dashHoldUntil = 0
+        local dashTopY = 0
+        local dashDownY = 0
+
+        TerrainMode.Connection = RunService.Heartbeat:Connect(function(dt)
+            if not TerrainMode.Active then return end
+            local hrp = tm_getHRP()
+            local hum = tm_getHumanoid()
+            if not hrp or not hum then return end
+            if not TerrainMode.AlignPos or not TerrainMode.AlignPos.Parent then
+                tm_createAligns(hrp)
+            end
+
+            local pos = hrp.Position
+            local now = tick()
+
+            local topSurface = tm_getFloorSurfaceY(hrp)
+            local targetDepthY
+            if topSurface then
+                targetDepthY = topSurface - TerrainMode.DepthBelowTerrain
+            else
+                targetDepthY = pos.Y
+            end
+
+            if dashState == "idle" and now >= nextDash then
+                if topSurface then
+                    dashTopY = topSurface + TerrainMode.SurfaceOffset
+                    dashDownY = topSurface - TerrainMode.DepthBelowTerrain
+                    hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
+                    TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
+                    dashHoldUntil = now + TerrainMode.DashHoldTime
+                    dashState = "holding"
+                    nextDash = now + TerrainMode.DashInterval
+                end
+            elseif dashState == "holding" then
+                hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
+                TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
+                if now >= dashHoldUntil then
+                    local surf2 = tm_getFloorSurfaceY(hrp)
+                    dashDownY = surf2 and (surf2 - TerrainMode.DepthBelowTerrain) or dashDownY
+                    hrp.CFrame = CFrame.new(pos.X, dashDownY, pos.Z) * hrp.CFrame.Rotation
+                    TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashDownY, pos.Z)
+                    dashState = "idle"
+                end
+            end
+
+            if dashState == "idle" then
+                TerrainMode.AlignPos.Position = Vector3.new(pos.X, targetDepthY, pos.Z)
+            end
+            TerrainMode.AlignOri.CFrame = hrp.CFrame
+
+            local moveDir = hum.MoveDirection
+            local targetVelXZ = Vector3.new(moveDir.X * TerrainMode.MoveSpeed, 0, moveDir.Z * TerrainMode.MoveSpeed)
+            hrp.AssemblyLinearVelocity = Vector3.new(targetVelXZ.X, 0, targetVelXZ.Z)
+            hrp.AssemblyAngularVelocity = Vector3.zero
+        end)
+    else
+        if TerrainMode.Connection then TerrainMode.Connection:Disconnect(); TerrainMode.Connection = nil end
+        tm_destroyAligns()
+        tm_stopNoclip()
+        tm_setCollision(true)
+        if hum then hum.PlatformStand = false end
+
+        local hrp = tm_getHRP()
+        if hrp then
+            local surfY = tm_getNearestSurfaceY(hrp)
+            if surfY then
+                hrp.CFrame = CFrame.new(hrp.Position.X, surfY + 3, hrp.Position.Z) * hrp.CFrame.Rotation
+            end
+        end
+    end
+end
+
+local function tm_onCharacterAdded(newChar)
+    local hum = newChar:WaitForChild("Humanoid", 5)
+    if not hum then return end
+    hum.Died:Connect(function()
+        if TerrainMode.Active then
+            tm_setMode(false)
+            if refreshTerrainUI then refreshTerrainUI() end
+        end
+    end)
+end
+LocalPlayer.CharacterAdded:Connect(tm_onCharacterAdded)
+if LocalPlayer.Character then tm_onCharacterAdded(LocalPlayer.Character) end
+-- ===================== /TERRAIN MODE =====================
+
 -- ===================== AUTO TP TO DEATH + МЕТКИ =====================
 local AutoTpToDeath = {
     Enabled = false,
@@ -1147,6 +1329,46 @@ local AutoTpToDeath = {
 }
 
 local Markers = {}
+
+-- ===================== MARKERS PERSISTENCE =====================
+local MARKERS_FILE = "DokooHub_Markers.json"
+
+local function markers_save()
+    if type(writefile) ~= "function" then return end
+    local data = {}
+    for _, m in ipairs(Markers) do
+        table.insert(data, {
+            name = m.name,
+            x = m.position.X,
+            y = m.position.Y,
+            z = m.position.Z,
+        })
+    end
+    local ok, json = pcall(function() return game:GetService("HttpService"):JSONEncode(data) end)
+    if ok and json then
+        pcall(function() writefile(MARKERS_FILE, json) end)
+    end
+end
+
+local function markers_load()
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then return end
+    if not isfile(MARKERS_FILE) then return end
+    local ok, content = pcall(function() return readfile(MARKERS_FILE) end)
+    if not ok or not content or content == "" then return end
+    local ok2, data = pcall(function() return game:GetService("HttpService"):JSONDecode(content) end)
+    if not ok2 or type(data) ~= "table" then return end
+    Markers = {}
+    for _, m in ipairs(data) do
+        if m.x and m.y and m.z and m.name then
+            table.insert(Markers, {
+                name = tostring(m.name),
+                position = Vector3.new(m.x, m.y, m.z),
+            })
+        end
+    end
+end
+
+markers_load()
 
 local function tpCharacterTo(pos, offsetY)
     local char = LocalPlayer.Character
@@ -1322,15 +1544,6 @@ resizeHandle.ZIndex = 10
 resizeHandle.Parent = main
 addAccent(resizeHandle)
 local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 4); rhc.Parent = resizeHandle
-for i = 0, 2 do
-    local stroke = Instance.new("Frame")
-    stroke.Size = UDim2.new(0, 2, 0, 2)
-    stroke.Position = UDim2.new(0.5, 0, 0.5, -2 + i * 4)
-    stroke.BorderSizePixel = 0
-    stroke.BackgroundColor3 = Color3.fromRGB(30, 20, 0)
-    stroke.ZIndex = 11
-    stroke.Parent = resizeHandle
-end
 
 local resizing = false
 local resizeStartSize, resizeStartMouse
@@ -1594,7 +1807,7 @@ local function makeWideBtn(parent, name, cb)
     return btn
 end
 
-local tabNames = { "Customization", "Game", "Game Customization", "Movement", "Music" }
+local tabNames = { "Combat", "Game Customization", "Movement", "Music" }
 local tabButtons, tabFrames = {}, {}
 
 local function switchTab(name)
@@ -1638,107 +1851,20 @@ for i, name in ipairs(tabNames) do
     tb.MouseButton1Click:Connect(function() switchTab(name) end)
 end
 
-local customTab = tabFrames["Customization"]
-local gameTab = tabFrames["Game"]
+local combatTab = tabFrames["Combat"]
 local gameCustTab = tabFrames["Game Customization"]
 local movementTab = tabFrames["Movement"]
 local musicTab = tabFrames["Music"]
 
-makeSectionHeader(customTab, "FONT")
-
-local fontRow = Instance.new("Frame")
-fontRow.Size = UDim2.new(1, 0, 0, 26); fontRow.BackgroundTransparency = 1
-fontRow.Parent = customTab
-local fontRowLayout = Instance.new("UIListLayout")
-fontRowLayout.FillDirection = Enum.FillDirection.Horizontal
-fontRowLayout.Padding = UDim.new(0, 4); fontRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-fontRowLayout.Parent = fontRow
-
-local fontButtons = {}
-local function syncFontButtons()
-    for name, b in pairs(fontButtons) do
-        if Config.Font == name then
-            b.BackgroundColor3 = Theme.Accent
-            b.TextColor3 = Color3.fromRGB(255, 255, 255)
-        else
-            b.BackgroundColor3 = Theme.Button
-            b.TextColor3 = Theme.Text
-        end
-    end
-end
-
-for _, name in ipairs({"Ubuntu", "Calibri", "ComicSans", "Silkscreen"}) do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0.25, -3, 1, 0)
-    b.BorderSizePixel = 0; b.Text = name
-    b.Font = FONT_OPTIONS[name] or Enum.Font.Gotham
-    b.TextSize = 10; b.TextWrapped = true
-    b.Parent = fontRow
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = b
-    table.insert(ThemeRefs.button, {el=b, p="BackgroundColor3"})
-    table.insert(ThemeRefs.text, {el=b, p="TextColor3"})
-    b.BackgroundColor3 = Theme.Button
-    b.TextColor3 = Theme.Text
-    fontButtons[name] = b
-    hookButton(b)
-    b.MouseButton1Click:Connect(function()
-        Config.Font = name; applyFont(); syncFontButtons()
-    end)
-end
-syncFontButtons()
-registerSync(syncFontButtons)
-
-makeSectionHeader(customTab, "CUSTOM CURSOR")
-makeToggle(customTab, "Cursor Enabled",
-    function() return Config.Cursor.Enabled end,
-    function(v) Config.Cursor.Enabled = v end,
-    function(v)
-        if v then
-            if Config.Cursor.ImageId ~= "" and cursorImage then cursorImage.Visible = true end
-            if Config.Cursor.HideDefault then setDefaultCursorVisible(false) end
-        else
-            if cursorImage then cursorImage.Visible = false end
-            setDefaultCursorVisible(true)
-        end
-    end)
-
-makeToggle(customTab, "Hide Default Cursor",
-    function() return Config.Cursor.HideDefault end,
-    function(v) Config.Cursor.HideDefault = v end,
-    function(v)
-        if Config.Cursor.Enabled then setDefaultCursorVisible(not v) else setDefaultCursorVisible(true) end
-    end)
-
-makeTextBox(customTab, "Image ID",
-    function() return Config.Cursor.ImageId end,
-    function(v) Config.Cursor.ImageId = v end,
-    function(text) applyCursorImage(text) end,
-    "e.g. 6031097225")
-
-makeSlider(customTab, "Size (px)", 8, 128,
-    function() return Config.Cursor.Size end,
-    function(v) Config.Cursor.Size = v end, true,
-    function(v) if cursorImage then cursorImage.Size = UDim2.new(0, v, 0, v) end end)
-
-makeSectionHeader(customTab, "CHANGELOG")
-
-local changelogBtn = Instance.new("TextButton")
-changelogBtn.Size = UDim2.new(1, 0, 0, 30); changelogBtn.BorderSizePixel = 0
-changelogBtn.Text = "View Changelog"; changelogBtn.TextSize = 12
-changelogBtn.AutoButtonColor = true; changelogBtn.Parent = customTab
-addBtn(changelogBtn); addText(changelogBtn); addFont(changelogBtn)
-local clbtnc = Instance.new("UICorner"); clbtnc.CornerRadius = UDim.new(0, 6); clbtnc.Parent = changelogBtn
-changelogBtn.MouseButton1Click:Connect(function() openChangelog() end)
-hookButton(changelogBtn)
-
-makeSectionHeader(gameTab, "AIMBOT (CAMERA)")
-makeToggle(gameTab, "Aimbot Enabled",
+-- ===================== COMBAT (Aimbot + ESP + Spectate) =====================
+makeSectionHeader(combatTab, "AIMBOT (CAMERA)")
+makeToggle(combatTab, "Aimbot Enabled",
     function() return Config.Aim.Enabled end,
     function(v) Config.Aim.Enabled = v end)
 
 local aimPartRow = Instance.new("Frame")
 aimPartRow.Size = UDim2.new(1, 0, 0, 46); aimPartRow.BorderSizePixel = 0
-aimPartRow.Parent = gameTab
+aimPartRow.Parent = combatTab
 addBtn(aimPartRow)
 local aprc = Instance.new("UICorner"); aprc.CornerRadius = UDim.new(0, 6); aprc.Parent = aimPartRow
 
@@ -1790,20 +1916,41 @@ end
 syncAimParts()
 registerSync(syncAimParts)
 
-makeSlider(gameTab, "FOV Radius (px)", 10, 500,
+makeSlider(combatTab, "FOV Radius (px)", 10, 500,
     function() return Config.Aim.FOVRadius end,
     function(v) Config.Aim.FOVRadius = v; fovCircle.Radius = v end, true)
 
-makeToggle(gameTab, "Show FOV Circle",
+makeToggle(combatTab, "Show FOV Circle",
     function() return Config.Aim.ShowFOV end,
     function(v) Config.Aim.ShowFOV = v end)
 
-makeSlider(gameTab, "Max Distance (studs)", 50, 2000,
+makeSlider(combatTab, "Max Distance (studs)", 50, 2000,
     function() return Config.Aim.MaxDistance end,
     function(v) Config.Aim.MaxDistance = v end, true)
 
-makeSectionHeader(gameTab, "SPECTATE")
-makeToggle(gameTab, "Spectate Enabled",
+makeSectionHeader(combatTab, "ESP")
+makeToggle(combatTab, "ESP Enabled",
+    function() return Config.ESP.Enabled end,
+    function(v) Config.ESP.Enabled = v end)
+makeSlider(combatTab, "Highlight distance", 50, 2000,
+    function() return Config.ESP.MaxDistForHighlight end,
+    function(v) Config.ESP.MaxDistForHighlight = v end, true)
+makeSlider(combatTab, "Text size", 8, 32,
+    function() return Config.ESP.TextSize end,
+    function(v) Config.ESP.TextSize = v end, true)
+
+makeSectionHeader(combatTab, "ESP ELEMENTS")
+makeToggle(combatTab, "Show Name", function() return Config.ESP.ShowName end, function(v) Config.ESP.ShowName = v end)
+makeToggle(combatTab, "Show Health", function() return Config.ESP.ShowHealth end, function(v) Config.ESP.ShowHealth = v end)
+makeToggle(combatTab, "Show Distance", function() return Config.ESP.ShowDistance end, function(v) Config.ESP.ShowDistance = v end)
+
+makeSectionHeader(combatTab, "WHITELIST HIGHLIGHT")
+makeToggle(combatTab, "Whitelist highlight enabled",
+    function() return Config.ESP.WhitelistHighlight.Enabled end,
+    function(v) Config.ESP.WhitelistHighlight.Enabled = v end)
+
+makeSectionHeader(combatTab, "SPECTATE")
+makeToggle(combatTab, "Spectate Enabled",
     function() return Spectate.Enabled end,
     function(v)
         if v then
@@ -1813,13 +1960,13 @@ makeToggle(gameTab, "Spectate Enabled",
     end,
     function() if refreshSpectateList then refreshSpectateList() end end)
 
-makeToggle(gameTab, "Auto-switch on death",
+makeToggle(combatTab, "Auto-switch on death",
     function() return Config.Spectate.AutoSwitchOnDeath end,
     function(v) Config.Spectate.AutoSwitchOnDeath = v end)
 
 local specBtnRow = Instance.new("Frame")
 specBtnRow.Size = UDim2.new(1, 0, 0, 26); specBtnRow.BackgroundTransparency = 1
-specBtnRow.Parent = gameTab
+specBtnRow.Parent = combatTab
 local sbLayout = Instance.new("UIListLayout")
 sbLayout.FillDirection = Enum.FillDirection.Horizontal
 sbLayout.Padding = UDim.new(0, 6); sbLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -1830,7 +1977,7 @@ makeSmallBtn(specBtnRow, "Next ▶", function() spectateNext(1); refreshSpectate
 
 local specListFrame = Instance.new("Frame")
 specListFrame.Size = UDim2.new(1, 0, 0, 0); specListFrame.AutomaticSize = Enum.AutomaticSize.Y
-specListFrame.BorderSizePixel = 0; specListFrame.Parent = gameTab
+specListFrame.BorderSizePixel = 0; specListFrame.Parent = combatTab
 addPanel(specListFrame)
 local slc = Instance.new("UICorner"); slc.CornerRadius = UDim.new(0, 6); slc.Parent = specListFrame
 local slLayout = Instance.new("UIListLayout")
@@ -1949,6 +2096,73 @@ makeSlider(movementTab, "Force Speed", 16, 35,
         end
     end, true)
 
+makeSectionHeader(movementTab, "TERRAIN MODE")
+
+local terrainToggleBtn = Instance.new("TextButton")
+terrainToggleBtn.Size = UDim2.new(1, 0, 0, 28)
+terrainToggleBtn.BorderSizePixel = 0
+terrainToggleBtn.Text = "Terrain Mode: OFF"
+terrainToggleBtn.TextSize = 12
+terrainToggleBtn.AutoButtonColor = false
+terrainToggleBtn.Parent = movementTab
+addBtn(terrainToggleBtn); addText(terrainToggleBtn); addFont(terrainToggleBtn)
+local tmBtnCorner = Instance.new("UICorner"); tmBtnCorner.CornerRadius = UDim.new(0, 6); tmBtnCorner.Parent = terrainToggleBtn
+hookButton(terrainToggleBtn)
+
+function refreshTerrainUI()
+    if TerrainMode.Active then
+        terrainToggleBtn.Text = "Terrain Mode: ON"
+        terrainToggleBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 50)
+        terrainToggleBtn.TextColor3 = Color3.fromRGB(120, 230, 140)
+    else
+        terrainToggleBtn.Text = "Terrain Mode: OFF"
+        terrainToggleBtn.BackgroundColor3 = Theme.Button
+        terrainToggleBtn.TextColor3 = Theme.Text
+    end
+end
+
+terrainToggleBtn.MouseButton1Click:Connect(function()
+    tm_setMode(not TerrainMode.Active)
+    refreshTerrainUI()
+end)
+
+makeSlider(movementTab, "Terrain Speed", 10, 32,
+    function() return TerrainMode.MoveSpeed end,
+    function(v) TerrainMode.MoveSpeed = math.clamp(v, 10, 32) end, true)
+
+refreshTerrainUI()
+
+makeSectionHeader(movementTab, "RESET")
+
+local resetBtn = Instance.new("TextButton")
+resetBtn.Size = UDim2.new(1, 0, 0, 28)
+resetBtn.BorderSizePixel = 0
+resetBtn.Text = "Reset Character (X)"
+resetBtn.TextSize = 12
+resetBtn.AutoButtonColor = false
+resetBtn.Parent = movementTab
+addBtn(resetBtn); addText(resetBtn); addFont(resetBtn)
+local resetBtnc = Instance.new("UICorner"); resetBtnc.CornerRadius = UDim.new(0, 6); resetBtnc.Parent = resetBtn
+hookButton(resetBtn)
+
+local function doResetCharacter()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health > 0 then
+        hum.Health = 0
+    end
+end
+
+resetBtn.MouseButton1Click:Connect(doResetCharacter)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.X then
+        doResetCharacter()
+    end
+end)
+
 makeSectionHeader(movementTab, "AUTO TELEPORT TO DEATH")
 makeToggle(movementTab, "TP to death on respawn",
     function() return AutoTpToDeath.Enabled end,
@@ -1964,6 +2178,7 @@ makeWideBtn(movementTab, "Place Marker Here", function()
         position = root.Position,
         name = "Marker " .. (#Markers + 1),
     })
+    markers_save()
     if refreshMarkersList then refreshMarkersList() end
 end)
 
@@ -2108,6 +2323,7 @@ function refreshMarkersList()
                 if newName and newName ~= "" then
                     marker.name = newName
                 end
+                markers_save()
                 inputGui:Destroy()
                 refreshMarkersList()
             end)
@@ -2131,6 +2347,7 @@ function refreshMarkersList()
 
         delBtn.MouseButton1Click:Connect(function()
             table.remove(Markers, i)
+            markers_save()
             refreshMarkersList()
         end)
     end
@@ -2140,6 +2357,7 @@ refreshMarkersList()
 
 makeWideBtn(movementTab, "Clear All Markers", function()
     Markers = {}
+    markers_save()
     refreshMarkersList()
 end)
 
@@ -2235,27 +2453,7 @@ task.spawn(function()
     end
 end)
 
-makeSectionHeader(gameCustTab, "ESP")
-makeToggle(gameCustTab, "ESP Enabled",
-    function() return Config.ESP.Enabled end,
-    function(v) Config.ESP.Enabled = v end)
-makeSlider(gameCustTab, "Highlight distance", 50, 2000,
-    function() return Config.ESP.MaxDistForHighlight end,
-    function(v) Config.ESP.MaxDistForHighlight = v end, true)
-makeSlider(gameCustTab, "Text size", 8, 32,
-    function() return Config.ESP.TextSize end,
-    function(v) Config.ESP.TextSize = v end, true)
-
-makeSectionHeader(gameCustTab, "ESP ELEMENTS")
-makeToggle(gameCustTab, "Show Name", function() return Config.ESP.ShowName end, function(v) Config.ESP.ShowName = v end)
-makeToggle(gameCustTab, "Show Health", function() return Config.ESP.ShowHealth end, function(v) Config.ESP.ShowHealth = v end)
-makeToggle(gameCustTab, "Show Distance", function() return Config.ESP.ShowDistance end, function(v) Config.ESP.ShowDistance = v end)
-
-makeSectionHeader(gameCustTab, "WHITELIST HIGHLIGHT")
-makeToggle(gameCustTab, "Whitelist highlight enabled",
-    function() return Config.ESP.WhitelistHighlight.Enabled end,
-    function(v) Config.ESP.WhitelistHighlight.Enabled = v end)
-
+-- ===================== GAME CUSTOMIZATION =====================
 makeSectionHeader(gameCustTab, "WHITELIST Aimbot ignores these players")
 
 local wlListFrame
@@ -2380,15 +2578,6 @@ makeTextBox(gameCustTab, "Fog color (R,G,B)",
     nil,
     "e.g. 200,200,200")
 
-makeTextBox(gameCustTab, "Lighting color (R,G,B)",
-    function() return colorToStr(Config.Lighting.LightColor) end,
-    function(v)
-        local c = parseColor(v)
-        if c then Config.Lighting.LightColor = c; applyLighting() end
-    end,
-    nil,
-    "e.g. 255,255,255")
-
 makeSlider(gameCustTab, "Brightness", 0, 5,
     function() return Config.Lighting.Brightness end,
     function(v) Config.Lighting.Brightness = v; applyLighting() end, false)
@@ -2413,7 +2602,6 @@ local MUSIC_LIST = {
     { name = "Bossa Me (a)",   id = "1837768517" },
     { name = "Glasshouses Remastered", id = "1838567435" },
     { name = "Fire Fight A",           id = "1845805363" },
-    { name = "Imminent Assault",       id = "123927649481557" },
 }
 
 local currentMusicSound = nil
@@ -2561,13 +2749,95 @@ makeSlider(musicTab, "Music Volume", 0, 1,
         if currentMusicId then musicVolumes[currentMusicId] = v end
     end, false, nil, true)
 
+-- ===================== TERRAIN MODE MINI WINDOW =====================
+local tmMiniGui = Instance.new("ScreenGui")
+tmMiniGui.Name = "DokooHubTerrainMini"
+tmMiniGui.ResetOnSpawn = false
+tmMiniGui.IgnoreGuiInset = true
+tmMiniGui.DisplayOrder = 50
+tmMiniGui.Parent = guiParent
+
+local tmMini = Instance.new("Frame")
+tmMini.Name = "TerrainMini"
+tmMini.Size = UDim2.new(0, 180, 0, 40)
+tmMini.Position = UDim2.new(0, 20, 0.5, -20)
+tmMini.BackgroundColor3 = Theme.Background
+tmMini.BorderSizePixel = 0
+tmMini.Active = true
+tmMini.Draggable = true
+tmMini.Parent = tmMiniGui
+local tmMinic = Instance.new("UICorner"); tmMinic.CornerRadius = UDim.new(0, 8); tmMinic.Parent = tmMini
+local tmMinis = Instance.new("UIStroke"); tmMinis.Color = Theme.Outline; tmMinis.Thickness = 1.5; tmMinis.Parent = tmMini
+
+local tmMiniBtn = Instance.new("TextButton")
+tmMiniBtn.Size = UDim2.new(1, -8, 1, -8)
+tmMiniBtn.Position = UDim2.new(0, 4, 0, 4)
+tmMiniBtn.BorderSizePixel = 0
+tmMiniBtn.Text = "Terrain: OFF"
+tmMiniBtn.TextSize = 12
+tmMiniBtn.AutoButtonColor = false
+tmMiniBtn.Parent = tmMini
+addBtn(tmMiniBtn); addText(tmMiniBtn); addFont(tmMiniBtn)
+local tmMiniBtnc = Instance.new("UICorner"); tmMiniBtnc.CornerRadius = UDim.new(0, 6); tmMiniBtnc.Parent = tmMiniBtn
+hookButton(tmMiniBtn)
+
+local tmMiniToggle = Instance.new("TextButton")
+tmMiniToggle.Name = "TerrainMiniToggle"
+tmMiniToggle.Size = UDim2.new(0, 28, 0, 28)
+tmMiniToggle.Position = UDim2.new(0, 20, 0.5, -60)
+tmMiniToggle.BackgroundColor3 = Theme.Panel
+tmMiniToggle.BorderSizePixel = 0
+tmMiniToggle.Text = "T"
+tmMiniToggle.TextColor3 = Theme.Accent
+tmMiniToggle.TextSize = 13
+tmMiniToggle.Font = Enum.Font.GothamBold
+tmMiniToggle.AutoButtonColor = false
+tmMiniToggle.Parent = tmMiniGui
+local tmMiniTogglec = Instance.new("UICorner"); tmMiniTogglec.CornerRadius = UDim.new(0, 6); tmMiniTogglec.Parent = tmMiniToggle
+local tmMiniToggles = Instance.new("UIStroke"); tmMiniToggles.Color = Theme.Outline; tmMiniToggles.Thickness = 1; tmMiniToggles.Parent = tmMiniToggle
+
+local function refreshTerrainMini()
+    if TerrainMode.Active then
+        tmMiniBtn.Text = "Terrain: ON"
+        tmMiniBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 50)
+        tmMiniBtn.TextColor3 = Color3.fromRGB(120, 230, 140)
+        tmMiniToggle.BackgroundColor3 = Color3.fromRGB(40, 90, 50)
+        tmMiniToggle.TextColor3 = Color3.fromRGB(120, 230, 140)
+    else
+        tmMiniBtn.Text = "Terrain: OFF"
+        tmMiniBtn.BackgroundColor3 = Theme.Button
+        tmMiniBtn.TextColor3 = Theme.Text
+        tmMiniToggle.BackgroundColor3 = Theme.Panel
+        tmMiniToggle.TextColor3 = Theme.Accent
+    end
+end
+
+tmMiniBtn.MouseButton1Click:Connect(function()
+    tm_setMode(not TerrainMode.Active)
+    refreshTerrainMini()
+    if refreshTerrainUI then refreshTerrainUI() end
+end)
+
+tmMiniToggle.MouseButton1Click:Connect(function()
+    tmMini.Visible = not tmMini.Visible
+end)
+
+tmMini.Visible = true
+refreshTerrainMini()
+
+local _origRefreshTerrainUI = refreshTerrainUI
+refreshTerrainUI = function()
+    if _origRefreshTerrainUI then _origRefreshTerrainUI() end
+    refreshTerrainMini()
+end
+
+-- ===================== MENU =====================
 local menuOpen = true
 local function setMenuOpen(state) menuOpen = state; main.Visible = state end
 
-switchTab("Customization")
+switchTab("Combat")
 setMenuOpen(true)
 syncAll()
-syncFontButtons()
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if gameProcessed then return end
