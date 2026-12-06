@@ -1,0 +1,653 @@
+if _G.dokoo_hub_loaded then
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "DokooHub",
+            Text = "Script already loaded — reloading...",
+            Duration = 3,
+        })
+    end)
+end
+_G.dokoo_hub_loaded = true
+
+pcall(function()
+    local pg = (type(gethui) == "function" and select(2, pcall(gethui))) or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    for _, name in ipairs({"DokooHubMenu", "DokooHubCursor", "DokooHubChangelog", "DokooHubSplash", "DokooHubWrongGame", "DokooHubNotif", "DokooHubHelpOverlay", "DokooMarkerRename", "DokooHubTerrainMini"}) do
+        local old = pg:FindFirstChild(name)
+        if old then old:Destroy() end
+    end
+    local cc = game:GetService("Lighting"):FindFirstChild("DokooHubColorCorrection")
+    if cc then cc:Destroy() end
+end)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+local guiParent
+if type(gethui) == "function" then
+    local ok, hui = pcall(gethui)
+    guiParent = ok and hui or LocalPlayer:WaitForChild("PlayerGui")
+else
+    guiParent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function playClick() end
+local function playKill() end
+local function hookButton(btn)
+    if not btn or not btn:IsA("TextButton") then return end
+    btn.MouseButton1Click:Connect(playClick)
+end
+
+local SpectateRef = { Target = nil }
+
+local function watchVictim(victim)
+    local function onChar(char)
+        local hum = char:WaitForChild("Humanoid", 10)
+        if not hum then return end
+        hum.Died:Connect(function()
+            local killer = hum:FindFirstChild("creator")
+            if killer and killer.Value == LocalPlayer then playKill(); return end
+            if SpectateRef.Target and killer and killer.Value == SpectateRef.Target then playKill() end
+        end)
+    end
+    victim.CharacterAdded:Connect(onChar)
+    if victim.Character then onChar(victim.Character) end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= LocalPlayer then watchVictim(p) end
+end
+Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then watchVictim(p) end
+end)
+
+-- ===================== SPLASH =====================
+local function showSplash()
+    local splashGui = Instance.new("ScreenGui")
+    splashGui.Name = "DokooHubSplash"
+    splashGui.ResetOnSpawn = false
+    splashGui.IgnoreGuiInset = true
+    splashGui.DisplayOrder = 9999
+    splashGui.Parent = guiParent
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(0, 360, 0, 160)
+    card.Position = UDim2.new(0.5, -180, 0.5, -80)
+    card.BackgroundColor3 = Color3.fromRGB(15, 12, 20)
+    card.BackgroundTransparency = 0.05
+    card.BorderSizePixel = 0
+    card.Parent = splashGui
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 12); cc.Parent = card
+    local cs = Instance.new("UIStroke"); cs.Color = Color3.fromRGB(218, 165, 32); cs.Thickness = 2; cs.Parent = card
+
+    local ttl = Instance.new("TextLabel")
+    ttl.Size = UDim2.new(1, 0, 0, 26); ttl.Position = UDim2.new(0, 0, 0, 14)
+    ttl.BackgroundTransparency = 1; ttl.Text = "DokooHub"
+    ttl.TextColor3 = Color3.fromRGB(230, 230, 230); ttl.Font = Enum.Font.Ubuntu; ttl.TextSize = 15
+    ttl.Parent = card
+
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1, 0, 0, 16); sub.Position = UDim2.new(0, 0, 0, 40)
+    sub.BackgroundTransparency = 1; sub.Text = "by Dokoo2"
+    sub.TextColor3 = Color3.fromRGB(255, 215, 0); sub.Font = Enum.Font.Ubuntu; sub.TextSize = 11
+    sub.Parent = card
+
+    local loadLbl = Instance.new("TextLabel")
+    loadLbl.Size = UDim2.new(1, 0, 0, 16); loadLbl.Position = UDim2.new(0, 0, 0, 62)
+    loadLbl.BackgroundTransparency = 1; loadLbl.Text = "Loading..."
+    loadLbl.TextColor3 = Color3.fromRGB(200, 200, 200); loadLbl.Font = Enum.Font.Ubuntu; loadLbl.TextSize = 11
+    loadLbl.Parent = card
+
+    local phraseLbl = Instance.new("TextLabel")
+    phraseLbl.Size = UDim2.new(1, -20, 0, 14); phraseLbl.Position = UDim2.new(0, 10, 0, 82)
+    phraseLbl.BackgroundTransparency = 1
+    phraseLbl.Text = ""
+    phraseLbl.TextColor3 = Color3.fromRGB(255, 215, 0)
+    phraseLbl.Font = Enum.Font.Ubuntu; phraseLbl.TextSize = 10
+    phraseLbl.TextTransparency = 0.15
+    phraseLbl.TextWrapped = true
+    phraseLbl.Parent = card
+
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, -60, 0, 6); barBg.Position = UDim2.new(0, 30, 0, 106)
+    barBg.BackgroundColor3 = Color3.fromRGB(45, 35, 15); barBg.BorderSizePixel = 0; barBg.Parent = card
+    local bbc = Instance.new("UICorner"); bbc.CornerRadius = UDim.new(1, 0); bbc.Parent = barBg
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(0, 0, 1, 0); fill.BackgroundColor3 = Color3.fromRGB(255, 215, 0)
+    fill.BorderSizePixel = 0; fill.Parent = barBg
+    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+
+    local pct = Instance.new("TextLabel")
+    pct.Size = UDim2.new(1, 0, 0, 14); pct.Position = UDim2.new(0, 0, 0, 118)
+    pct.BackgroundTransparency = 1; pct.Text = "0%"
+    pct.TextColor3 = Color3.fromRGB(255, 215, 0); pct.Font = Enum.Font.Ubuntu; pct.TextSize = 11
+    pct.Parent = card
+
+    local PHRASES = {
+        "Loading assets...",
+        "Preparing for you...",
+        "Initializing modules...",
+        "Configuring settings...",
+        "Almost ready...",
+    }
+
+    local usedPhrases = {}
+    local function pickRandomPhrase()
+        if #usedPhrases >= #PHRASES then usedPhrases = {} end
+        local pool = {}
+        for _, p in ipairs(PHRASES) do
+            local used = false
+            for _, u in ipairs(usedPhrases) do
+                if u == p then used = true; break end
+            end
+            if not used then table.insert(pool, p) end
+        end
+        local phrase = pool[math.random(1, #pool)]
+        table.insert(usedPhrases, phrase)
+        return phrase
+    end
+
+    local function setPhrase(text)
+        phraseLbl.Text = text
+        phraseLbl.TextTransparency = 0.8
+        TweenService:Create(phraseLbl, TweenInfo.new(0.25), {TextTransparency = 0.15}):Play()
+    end
+
+    setPhrase(pickRandomPhrase())
+
+    local phraseThread = task.spawn(function()
+        while phraseLbl.Parent do
+            task.wait(0.9)
+            if not phraseLbl.Parent then break end
+            setPhrase(pickRandomPhrase())
+        end
+    end)
+
+    local function setProgress(p)
+        p = math.clamp(p, 0, 1)
+        fill.Size = UDim2.new(p, 0, 1, 0)
+        pct.Text = math.floor(p * 100 + 0.5) .. "%"
+    end
+
+    local currentProgress = 0
+    local function animateTo(target, duration)
+        local startProgress = currentProgress
+        local startTime = tick()
+        local conn
+        conn = RunService.RenderStepped:Connect(function()
+            local t = math.clamp((tick() - startTime) / duration, 0, 1)
+            currentProgress = startProgress + (target - startProgress) * t
+            setProgress(currentProgress)
+            if t >= 1 and conn then
+                conn:Disconnect()
+                currentProgress = target
+                setProgress(target)
+            end
+        end)
+        task.wait(duration)
+    end
+
+    local SPEED = 0.20
+    local PAUSE_MIN, PAUSE_MAX = 0.6, 1.4
+
+    local stops = {}
+    local count = math.random(3, 5)
+    local pool = {}
+    for p = 8, 92 do table.insert(pool, p / 100) end
+    for i = 1, count do
+        if #pool == 0 then break end
+        local idx = math.random(1, #pool)
+        table.insert(stops, pool[idx])
+        table.remove(pool, idx)
+    end
+    table.sort(stops)
+    table.insert(stops, 1.0)
+
+    for i, target in ipairs(stops) do
+        local delta = target - currentProgress
+        if delta > 0 then
+            local duration = delta / SPEED
+            animateTo(target, duration)
+        end
+        if i < #stops then
+            setPhrase(pickRandomPhrase())
+            task.wait(PAUSE_MIN + math.random() * (PAUSE_MAX - PAUSE_MIN))
+        end
+    end
+
+    if phraseThread then
+        pcall(function() task.cancel(phraseThread) end)
+    end
+
+    for i = 1, 10 do
+        card.BackgroundTransparency = 0.05 + (i / 10) * 0.95
+        ttl.TextTransparency = i / 10
+        sub.TextTransparency = i / 10
+        loadLbl.TextTransparency = i / 10
+        phraseLbl.TextTransparency = 0.15 + (i / 10) * 0.85
+        barBg.BackgroundTransparency = i / 10
+        fill.BackgroundTransparency = i / 10
+        pct.TextTransparency = i / 10
+        cs.Transparency = i / 10
+        task.wait(0.02)
+    end
+    splashGui:Destroy()
+end
+
+showSplash()
+
+local VAGRANT_PLACE_ID = 100283815455755
+
+local function showWrongGameError()
+    local errGui = Instance.new("ScreenGui")
+    errGui.Name = "DokooHubWrongGame"
+    errGui.ResetOnSpawn = false
+    errGui.IgnoreGuiInset = true
+    errGui.DisplayOrder = 2147483647
+    errGui.Parent = guiParent
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(0, 360, 0, 160)
+    card.Position = UDim2.new(0.5, -180, 0.5, -80)
+    card.BackgroundColor3 = Color3.fromRGB(15, 12, 20)
+    card.BackgroundTransparency = 0.05
+    card.BorderSizePixel = 0
+    card.Parent = errGui
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 12); cc.Parent = card
+    local cs = Instance.new("UIStroke"); cs.Color = Color3.fromRGB(220, 40, 40); cs.Thickness = 2; cs.Parent = card
+
+    local ttl = Instance.new("TextLabel")
+    ttl.Size = UDim2.new(1, 0, 0, 26); ttl.Position = UDim2.new(0, 0, 0, 14)
+    ttl.BackgroundTransparency = 1; ttl.Text = "DokooHub"
+    ttl.TextColor3 = Color3.fromRGB(230, 230, 230); ttl.Font = Enum.Font.Ubuntu; ttl.TextSize = 15
+    ttl.Parent = card
+
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1, 0, 0, 16); sub.Position = UDim2.new(0, 0, 0, 40)
+    sub.BackgroundTransparency = 1; sub.Text = "by Dokoo2"
+    sub.TextColor3 = Color3.fromRGB(255, 215, 0); sub.Font = Enum.Font.Ubuntu; sub.TextSize = 11
+    sub.Parent = card
+
+    local loadLbl = Instance.new("TextLabel")
+    loadLbl.Size = UDim2.new(1, 0, 0, 16); loadLbl.Position = UDim2.new(0, 0, 0, 62)
+    loadLbl.BackgroundTransparency = 1
+    loadLbl.Text = "Failed ✖"
+    loadLbl.TextColor3 = Color3.fromRGB(255, 80, 80)
+    loadLbl.Font = Enum.Font.Ubuntu; loadLbl.TextSize = 13
+    loadLbl.Parent = card
+
+    local phraseLbl = Instance.new("TextLabel")
+    phraseLbl.Size = UDim2.new(1, -20, 0, 14); phraseLbl.Position = UDim2.new(0, 10, 0, 82)
+    phraseLbl.BackgroundTransparency = 1
+    phraseLbl.Text = "You are not in Vagrant Survival"
+    phraseLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
+    phraseLbl.Font = Enum.Font.Ubuntu; phraseLbl.TextSize = 10
+    phraseLbl.TextTransparency = 0.15
+    phraseLbl.TextWrapped = true
+    phraseLbl.Parent = card
+
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, -60, 0, 6); barBg.Position = UDim2.new(0, 30, 0, 106)
+    barBg.BackgroundColor3 = Color3.fromRGB(60, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = card
+    local bbc = Instance.new("UICorner"); bbc.CornerRadius = UDim.new(1, 0); bbc.Parent = barBg
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(1, 0, 1, 0); fill.BackgroundColor3 = Color3.fromRGB(220, 40, 40)
+    fill.BorderSizePixel = 0; fill.Parent = barBg
+    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+
+    local pct = Instance.new("TextLabel")
+    pct.Size = UDim2.new(1, 0, 0, 14); pct.Position = UDim2.new(0, 0, 0, 118)
+    pct.BackgroundTransparency = 1; pct.Text = "Error"
+    pct.TextColor3 = Color3.fromRGB(255, 80, 80); pct.Font = Enum.Font.Ubuntu; pct.TextSize = 11
+    pct.Parent = card
+
+    task.spawn(function()
+        task.wait(5)
+        if not errGui.Parent then return end
+        for i = 1, 10 do
+            card.BackgroundTransparency = 0.05 + (i / 10) * 0.95
+            ttl.TextTransparency = i / 10
+            sub.TextTransparency = i / 10
+            loadLbl.TextTransparency = i / 10
+            phraseLbl.TextTransparency = 0.15 + (i / 10) * 0.85
+            barBg.BackgroundTransparency = i / 10
+            fill.BackgroundTransparency = i / 10
+            pct.TextTransparency = i / 10
+            cs.Transparency = i / 10
+            task.wait(0.02)
+        end
+        errGui:Destroy()
+    end)
+end
+
+if game.PlaceId ~= VAGRANT_PLACE_ID then
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Failed",
+            Text = "You are not in Vagrant Survival",
+            Duration = 5,
+        })
+    end)
+    showWrongGameError()
+    return
+end
+
+local _activeNotifs = {}
+
+local function _repositionNotifs()
+    for i, entry in ipairs(_activeNotifs) do
+        if entry.card and entry.card.Parent then
+            TweenService:Create(entry.card, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.new(1, -370, 0, 24 + (i - 1) * 110)
+            }):Play()
+        end
+    end
+end
+
+local function showNotification(title, body, duration, playSound)
+    if playSound == nil then playSound = true end
+
+    local notifGui = Instance.new("ScreenGui")
+    notifGui.Name = "DokooHubNotif"
+    notifGui.ResetOnSpawn = false
+    notifGui.IgnoreGuiInset = true
+    notifGui.DisplayOrder = 9998
+    notifGui.Parent = guiParent
+
+    if playSound then
+        local sound = Instance.new("Sound")
+        sound.SoundId = "rbxassetid://4590662766"
+        sound.Volume = 0.5
+        sound.Parent = SoundService
+        pcall(function() sound:Play() end)
+        task.delay(6, function() pcall(function() sound:Destroy() end) end)
+    end
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(0, 350, 0, 100)
+    card.Position = UDim2.new(1, 20, 0, 24)
+    card.BackgroundColor3 = Color3.fromRGB(35, 37, 39)
+    card.BorderSizePixel = 0
+    card.Parent = notifGui
+    local ncc = Instance.new("UICorner"); ncc.CornerRadius = UDim.new(0, 6); ncc.Parent = card
+
+    local iconBg = Instance.new("Frame")
+    iconBg.Size = UDim2.new(0, 32, 0, 32); iconBg.Position = UDim2.new(0, 12, 0, 12)
+    iconBg.BackgroundColor3 = Color3.fromRGB(0, 162, 255)
+    iconBg.BorderSizePixel = 0; iconBg.Parent = card
+    local ibc = Instance.new("UICorner"); ibc.CornerRadius = UDim.new(1, 0); ibc.Parent = iconBg
+    local iconLbl = Instance.new("TextLabel")
+    iconLbl.Size = UDim2.new(1, 0, 1, 0); iconLbl.BackgroundTransparency = 1
+    iconLbl.Text = "!"; iconLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    iconLbl.Font = Enum.Font.GothamBold; iconLbl.TextSize = 20
+    iconLbl.Parent = iconBg
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -70, 0, 22); titleLbl.Position = UDim2.new(0, 52, 0, 8)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = title
+    titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    titleLbl.Font = Enum.Font.GothamBold; titleLbl.TextSize = 15
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = card
+
+    local bodyLbl = Instance.new("TextLabel")
+    bodyLbl.Size = UDim2.new(1, -70, 0, 40); bodyLbl.Position = UDim2.new(0, 52, 0, 28)
+    bodyLbl.BackgroundTransparency = 1
+    bodyLbl.Text = body
+    bodyLbl.TextColor3 = Color3.fromRGB(200, 200, 200)
+    bodyLbl.Font = Enum.Font.Gotham; bodyLbl.TextSize = 13
+    bodyLbl.TextWrapped = true
+    bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+    bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+    bodyLbl.Parent = card
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 24, 0, 24); closeBtn.Position = UDim2.new(1, -32, 0, 8)
+    closeBtn.BackgroundTransparency = 1
+    closeBtn.Text = "✕"; closeBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+    closeBtn.TextSize = 14; closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.AutoButtonColor = false; closeBtn.Parent = card
+
+    local entry = {card = card, gui = notifGui}
+    table.insert(_activeNotifs, entry)
+
+    local targetY = 24 + (#_activeNotifs - 1) * 110
+    TweenService:Create(card,
+        TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        { Position = UDim2.new(1, -370, 0, targetY) }):Play()
+
+    local dismissed = false
+    local function dismiss()
+        if dismissed then return end
+        dismissed = true
+        for i, n in ipairs(_activeNotifs) do
+            if n == entry then table.remove(_activeNotifs, i); break end
+        end
+        local outTween = TweenService:Create(card,
+            TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            { Position = UDim2.new(1, 20, 0, card.Position.Y.Offset) })
+        outTween:Play()
+        outTween.Completed:Connect(function()
+            pcall(function() notifGui:Destroy() end)
+            _repositionNotifs()
+        end)
+    end
+
+    closeBtn.MouseEnter:Connect(function() closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255) end)
+    closeBtn.MouseLeave:Connect(function() closeBtn.TextColor3 = Color3.fromRGB(180, 180, 180) end)
+    closeBtn.MouseButton1Click:Connect(dismiss)
+
+    task.delay(duration, function()
+        if notifGui and notifGui.Parent then dismiss() end
+    end)
+end
+
+local Lighting = game:GetService("Lighting")
+local _origLighting = {
+    FogColor = Lighting.FogColor,
+    FogEnd = Lighting.FogEnd,
+    FogStart = Lighting.FogStart,
+    Ambient = Lighting.Ambient,
+    Brightness = Lighting.Brightness,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    ColorShift_Top = Lighting.ColorShift_Top,
+    ColorShift_Bottom = Lighting.ColorShift_Bottom,
+}
+
+local _origAtmosphere = nil
+do
+    local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atm then
+        _origAtmosphere = {
+            Density = atm.Density,
+            Color = atm.Color,
+            Decay = atm.Decay,
+            Glare = atm.Glare,
+            Haze = atm.Haze,
+            Offset = atm.Offset,
+        }
+    end
+end
+
+local UserCfg = _G.DokooHubConfig or {}
+
+local Config = {
+    ESP = {
+        Enabled = (UserCfg.ESP and UserCfg.ESP.Enabled) or false,
+        MaxDistForHighlight = (UserCfg.ESP and UserCfg.ESP.MaxDistForHighlight) or 500,
+        HighlightColor = (UserCfg.ESP and UserCfg.ESP.HighlightColor) or Color3.fromRGB(0, 255, 0),
+        OutlineColor = (UserCfg.ESP and UserCfg.ESP.OutlineColor) or Color3.fromRGB(0, 255, 0),
+        TextColor = (UserCfg.ESP and UserCfg.ESP.TextColor) or Color3.fromRGB(255, 230, 150),
+        TextSize = (UserCfg.ESP and UserCfg.ESP.TextSize) or 14,
+        ShowName = (UserCfg.ESP and UserCfg.ESP.ShowName) ~= nil and UserCfg.ESP.ShowName or true,
+        ShowDistance = (UserCfg.ESP and UserCfg.ESP.ShowDistance) ~= nil and UserCfg.ESP.ShowDistance or true,
+        ShowHealth = (UserCfg.ESP and UserCfg.ESP.ShowHealth) ~= nil and UserCfg.ESP.ShowHealth or true,
+        WhitelistHighlight = {
+            Enabled = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.Enabled) ~= nil and UserCfg.ESP.WhitelistHighlight.Enabled or true,
+            FillColor = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.FillColor) or Color3.fromRGB(255, 215, 0),
+            OutlineColor = (UserCfg.ESP and UserCfg.ESP.WhitelistHighlight and UserCfg.ESP.WhitelistHighlight.OutlineColor) or Color3.fromRGB(255, 240, 180),
+        },
+    },
+    Aim = {
+        Enabled = (UserCfg.Aim and UserCfg.Aim.Enabled) or false,
+        FOVRadius = (UserCfg.Aim and UserCfg.Aim.FOVRadius) or 100,
+        Smoothness = (UserCfg.Aim and UserCfg.Aim.Smoothness) or 0.5,
+        MaxDistance = (UserCfg.Aim and UserCfg.Aim.MaxDistance) or 500,
+        MinDot = (UserCfg.Aim and UserCfg.Aim.MinDot) or 0.1,
+        MaxMovePerFrame = (UserCfg.Aim and UserCfg.Aim.MaxMovePerFrame) or 60,
+        AimPart = (UserCfg.Aim and UserCfg.Aim.AimPart) or "Head",
+        ShowFOV = (UserCfg.Aim and UserCfg.Aim.ShowFOV) or false,
+        Whitelist = {},
+    },
+    InfiniteJump = { Enabled = (UserCfg.InfiniteJump and UserCfg.InfiniteJump.Enabled) or false },
+    ForceSpeed = {
+        Enabled = (UserCfg.ForceSpeed and UserCfg.ForceSpeed.Enabled) or false,
+        Speed = (UserCfg.ForceSpeed and UserCfg.ForceSpeed.Speed) or 24,
+        SprintForce = (UserCfg.ForceSpeed and UserCfg.ForceSpeed.SprintForce) or false,
+    },
+    Cursor = {
+        Enabled = (UserCfg.Cursor and UserCfg.Cursor.Enabled) or false,
+        ImageId = (UserCfg.Cursor and UserCfg.Cursor.ImageId) or "",
+        Size = (UserCfg.Cursor and UserCfg.Cursor.Size) or 32,
+        HideDefault = (UserCfg.Cursor and UserCfg.Cursor.HideDefault) ~= nil and UserCfg.Cursor.HideDefault or true,
+    },
+    Spectate = { AutoSwitchOnDeath = (UserCfg.Spectate and UserCfg.Spectate.AutoSwitchOnDeath) ~= nil and UserCfg.Spectate.AutoSwitchOnDeath or true },
+    Lighting = {
+        FogColor = (UserCfg.Lighting and UserCfg.Lighting.FogColor) or Color3.fromRGB(192, 192, 192),
+        LightColor = (UserCfg.Lighting and UserCfg.Lighting.LightColor) or Color3.fromRGB(255, 255, 255),
+        Brightness = (UserCfg.Lighting and UserCfg.Lighting.Brightness) or 2,
+        Enabled = (UserCfg.Lighting and UserCfg.Lighting.Enabled) or false,
+    },
+    Font = (UserCfg.Font) or "Silkscreen",
+}
+
+local function applyLighting()
+    local cfg = Config and Config.Lighting
+    if not cfg then return end
+
+    if not cfg.Enabled then
+        pcall(function()
+            Lighting.FogColor = _origLighting.FogColor
+            Lighting.FogEnd = _origLighting.FogEnd
+            Lighting.FogStart = _origLighting.FogStart
+            Lighting.Ambient = _origLighting.Ambient
+            Lighting.Brightness = _origLighting.Brightness
+            Lighting.OutdoorAmbient = _origLighting.OutdoorAmbient
+            Lighting.ColorShift_Top = _origLighting.ColorShift_Top
+            Lighting.ColorShift_Bottom = _origLighting.ColorShift_Bottom
+        end)
+        local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+        if atm and _origAtmosphere then
+            pcall(function()
+                atm.Density = _origAtmosphere.Density
+                atm.Color = _origAtmosphere.Color
+                atm.Decay = _origAtmosphere.Decay
+                atm.Glare = _origAtmosphere.Glare
+                atm.Haze = _origAtmosphere.Haze
+                atm.Offset = _origAtmosphere.Offset
+            end)
+        end
+        local cc = Lighting:FindFirstChild("DokooHubColorCorrection")
+        if cc then cc:Destroy() end
+        return
+    end
+
+    pcall(function()
+        Lighting.FogColor = cfg.FogColor
+        Lighting.FogStart = 0
+        Lighting.FogEnd = 100000
+    end)
+
+    local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atm then
+        pcall(function()
+            atm.Color = cfg.FogColor
+            atm.Density = 0.3
+            atm.Haze = 0
+            atm.Glare = 0
+            atm.Decay = Color3.fromRGB(106, 112, 125)
+        end)
+    end
+
+    pcall(function()
+        Lighting.Ambient = cfg.LightColor
+        Lighting.OutdoorAmbient = cfg.LightColor
+        Lighting.ColorShift_Top = cfg.LightColor
+        Lighting.ColorShift_Bottom = cfg.LightColor
+    end)
+
+    pcall(function()
+        Lighting.Brightness = cfg.Brightness
+    end)
+
+    local cc = Lighting:FindFirstChild("DokooHubColorCorrection")
+    if not cc then
+        cc = Instance.new("ColorCorrectionEffect")
+        cc.Name = "DokooHubColorCorrection"
+        cc.Parent = Lighting
+    end
+    cc.TintColor = cfg.LightColor
+    cc.Brightness = (cfg.Brightness - 2) * 0.15
+    cc.Contrast = 0
+    cc.Saturation = 0
+end
+
+local function parseColor(str)
+    if not str or str == "" then return nil end
+    local r, g, b = str:match("(%d+)%s*,%s*(%d+)%s*,%s*(%d+)")
+    if not r then return nil end
+    r, g, b = tonumber(r), tonumber(g), tonumber(b)
+    if not r or not g or not b then return nil end
+    r = math.clamp(r, 0, 255)
+    g = math.clamp(g, 0, 255)
+    b = math.clamp(b, 0, 255)
+    return Color3.fromRGB(r, g, b)
+end
+
+local function colorToStr(c)
+    return string.format("%d,%d,%d",
+        math.floor(c.R * 255 + 0.5),
+        math.floor(c.G * 255 + 0.5),
+        math.floor(c.B * 255 + 0.5))
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        if Config and Config.Lighting and Config.Lighting.Enabled then
+            applyLighting()
+        end
+    end
+end)
+
+if Config.Lighting.Enabled then applyLighting() end
+
+local FONT_OPTIONS = {
+    Ubuntu = Enum.Font.Ubuntu, Calibri = Enum.Font.Gotham,
+    ComicSans = Enum.Font.Cartoon, Silkscreen = Enum.Font.Arcade,
+}
+local FontRefs = {}
+local function addFont(el)
+    table.insert(FontRefs, el)
+    el.Font = FONT_OPTIONS[Config.Font] or Enum.Font.Gotham
+end
+local function applyFont()
+    local f = FONT_OPTIONS[Config.Font] or Enum.Font.Gotham
+    for _, el in ipairs(FontRefs) do pcall(function() el.Font = f end) end
+end
+
+local DEFAULT_THEME = {
+    Background = Color3.fromRGB(10, 8, 14),
+    Panel = Color3.fromRGB(45, 35, 15),
+    Outline = Color3.fromRGB(218, 165, 32),
+    Button = Color3.fromRGB(38, 38, 38),
+    Accent = Color3.fromRGB(255, 215, 0),
+   
