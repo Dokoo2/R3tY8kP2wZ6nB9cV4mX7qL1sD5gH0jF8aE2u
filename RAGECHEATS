@@ -2593,7 +2593,7 @@ end)
 
 -- ===================== MUSIC TAB =====================
 local MUSIC_LIST = {
-    { name = "Clair de Lune",  id = "1838457617" },
+    { name = "Diamonds",  id = "1846575559" },
     { name = "Stadium Rave",   id = "1846368080" },
     { name = "Raining Tacos",  id = "142376088" },
     { name = "Relaxed Scene",  id = "1848354536" },
