@@ -1055,21 +1055,63 @@ local function setForceSpeedEnabled(enabled)
 end
 
 -- ===================== TERRAIN MODE =====================
-local TerrainMode = {
-    Active = false,
-    Connection = nil,
-    AlignPos = nil,
-    AlignOri = nil,
-    Attachment = nil,
-    LastSurfaceY = nil,
-    DepthBelowTerrain = 2.5,
-    SurfaceOffset = 2,
-    DashInterval = 5,
-    MoveSpeed = 30,
-    RayHeight = 2000,
-    DashHoldTime = 0.1,
-    NoclipConn = nil,
-}
+-- ПОЛНОСТЬЮ логика из первого файла (setTerrainMode / terrainModeActive) + noclip как в Infinity Yield.
+-- Обёртки tm_setMode / TerrainMode.* сохранены только для совместимости с UI (вкладка Movement + мини-окно).
+
+local TerrainMode = {}
+TerrainMode.Active = false
+TerrainMode.MoveSpeed = 30
+
+local terrainModeActive = false
+local terrainConnection = nil
+local alignPos = nil
+local alignOri = nil
+local attachment = nil
+local lastKnownSurfaceY = nil
+
+local TM_DEPTH_BELOW_TERRAIN = 2.5
+local TM_SURFACE_OFFSET = 2
+local TM_DASH_INTERVAL = 5
+local TM_RAY_HEIGHT = 2000
+local TM_DASH_HOLD_TIME = 0.1
+
+local tmNoclipConn = nil
+local tmNoclipActive = false
+
+local function tm_startNoclip()
+    if tmNoclipConn then return end
+    tmNoclipActive = true
+    tmNoclipConn = RunService.Stepped:Connect(function()
+        if not tmNoclipActive then return end
+        local char = LocalPlayer.Character
+        if not char then return end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+                part.CanTouch = false
+                part.CanQuery = false
+            end
+        end
+    end)
+end
+
+local function tm_stopNoclip()
+    tmNoclipActive = false
+    if tmNoclipConn then
+        tmNoclipConn:Disconnect()
+        tmNoclipConn = nil
+    end
+    local char = LocalPlayer.Character
+    if char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+                part.CanTouch = true
+                part.CanQuery = true
+            end
+        end
+    end
+end
 
 local function tm_getHRP()
     local char = LocalPlayer.Character
@@ -1089,86 +1131,47 @@ local function tm_setCollision(state)
     end
 end
 
-local function tm_startNoclip()
-    if TerrainMode.NoclipConn then return end
-    TerrainMode.NoclipConn = RunService.Stepped:Connect(function()
-        local char = LocalPlayer.Character
-        if not char then return end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
-            end
-        end
-    end)
-end
-
-local function tm_stopNoclip()
-    if TerrainMode.NoclipConn then
-        TerrainMode.NoclipConn:Disconnect()
-        TerrainMode.NoclipConn = nil
-    end
-end
-
-local function tm_getFloorSurfaceY(hrp)
-    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y - 1, hrp.Position.Z)
+local function tm_getTopSurfaceY(hrp)
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Include
     rp.FilterDescendantsInstances = { workspace.Terrain }
     rp.IgnoreWater = true
-    local result = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight, 0), rp)
-    if result then
-        TerrainMode.LastSurfaceY = result.Position.Y
-        return result.Position.Y
-    end
-    local rp2 = RaycastParams.new()
-    rp2.FilterType = Enum.RaycastFilterType.Exclude
-    rp2.FilterDescendantsInstances = { LocalPlayer.Character }
-    rp2.IgnoreWater = true
-    local result2 = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight, 0), rp2)
-    if result2 then
-        TerrainMode.LastSurfaceY = result2.Position.Y
-        return result2.Position.Y
-    end
-    return TerrainMode.LastSurfaceY
+    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + TM_RAY_HEIGHT, hrp.Position.Z)
+    local result = workspace:Raycast(origin, Vector3.new(0, -TM_RAY_HEIGHT * 2, 0), rp)
+    return result and result.Position.Y or nil
 end
 
-local function tm_getNearestSurfaceY(hrp)
-    local below = tm_getFloorSurfaceY(hrp)
-    if below then return below end
-    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + TerrainMode.RayHeight, hrp.Position.Z)
+local function tm_getTopSurfaceYFallback(hrp)
     local rp = RaycastParams.new()
-    rp.FilterType = Enum.RaycastFilterType.Include
-    rp.FilterDescendantsInstances = { workspace.Terrain }
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.FilterDescendantsInstances = { LocalPlayer.Character }
     rp.IgnoreWater = true
-    local result = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight * 2, 0), rp)
-    if result then
-        TerrainMode.LastSurfaceY = result.Position.Y
-        return result.Position.Y
+    local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + TM_RAY_HEIGHT, hrp.Position.Z)
+    local result = workspace:Raycast(origin, Vector3.new(0, -TM_RAY_HEIGHT * 2, 0), rp)
+    return result and result.Position.Y or nil
+end
+
+local function tm_getSurfaceY(hrp)
+    local y = tm_getTopSurfaceY(hrp) or tm_getTopSurfaceYFallback(hrp)
+    if y then
+        lastKnownSurfaceY = y
+        return y
     end
-    local rp2 = RaycastParams.new()
-    rp2.FilterType = Enum.RaycastFilterType.Exclude
-    rp2.FilterDescendantsInstances = { LocalPlayer.Character }
-    rp2.IgnoreWater = true
-    local result2 = workspace:Raycast(origin, Vector3.new(0, -TerrainMode.RayHeight * 2, 0), rp2)
-    if result2 then
-        TerrainMode.LastSurfaceY = result2.Position.Y
-        return result2.Position.Y
-    end
-    return TerrainMode.LastSurfaceY
+    return lastKnownSurfaceY
 end
 
 local function tm_createAligns(hrp)
-    if TerrainMode.AlignPos then TerrainMode.AlignPos:Destroy() end
-    if TerrainMode.AlignOri then TerrainMode.AlignOri:Destroy() end
-    if TerrainMode.Attachment then TerrainMode.Attachment:Destroy() end
+    if alignPos then alignPos:Destroy() end
+    if alignOri then alignOri:Destroy() end
+    if attachment then attachment:Destroy() end
 
-    local att = Instance.new("Attachment")
-    att.Name = "TerrainModeAttachment"
-    att.Parent = hrp
+    attachment = Instance.new("Attachment")
+    attachment.Name = "TerrainModeAttachment"
+    attachment.Parent = hrp
 
     local ap = Instance.new("AlignPosition")
     ap.Name = "TerrainModeAlign"
-    ap.Attachment0 = att
+    ap.Attachment0 = attachment
     ap.Mode = Enum.PositionAlignmentMode.OneAttachment
     ap.Position = hrp.Position
     ap.ForceLimitMode = Enum.ForceLimitMode.PerAxis
@@ -1180,7 +1183,7 @@ local function tm_createAligns(hrp)
 
     local ao = Instance.new("AlignOrientation")
     ao.Name = "TerrainModeAlignOri"
-    ao.Attachment0 = att
+    ao.Attachment0 = attachment
     ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
     ao.CFrame = hrp.CFrame
     ao.MaxTorque = math.huge
@@ -1188,9 +1191,8 @@ local function tm_createAligns(hrp)
     ao.Responsiveness = 200
     ao.Parent = hrp
 
-    TerrainMode.AlignPos = ap
-    TerrainMode.AlignOri = ao
-    TerrainMode.Attachment = att
+    alignPos = ap
+    alignOri = ao
 end
 
 local function tm_destroyAligns()
@@ -1203,14 +1205,16 @@ local function tm_destroyAligns()
         local att = hrp:FindFirstChild("TerrainModeAttachment")
         if att then att:Destroy() end
     end
-    TerrainMode.AlignPos = nil
-    TerrainMode.AlignOri = nil
-    TerrainMode.Attachment = nil
+    alignPos = nil
+    alignOri = nil
+    attachment = nil
 end
 
-local function tm_setMode(state)
-    if state == TerrainMode.Active then return end
+local function setTerrainMode(state)
+    if state == terrainModeActive then return end
+    terrainModeActive = state
     TerrainMode.Active = state
+
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
 
@@ -1222,67 +1226,67 @@ local function tm_setMode(state)
         local hrp = tm_getHRP()
         if not hrp then return end
 
-        TerrainMode.LastSurfaceY = nil
-        local floorY = tm_getFloorSurfaceY(hrp)
-        if floorY then
-            hrp.CFrame = CFrame.new(hrp.Position.X, floorY - TerrainMode.DepthBelowTerrain, hrp.Position.Z) * hrp.CFrame.Rotation
+        lastKnownSurfaceY = nil
+        local topY = tm_getSurfaceY(hrp)
+        if topY then
+            hrp.CFrame = CFrame.new(hrp.Position.X, topY - TM_DEPTH_BELOW_TERRAIN, hrp.Position.Z) * hrp.CFrame.Rotation
         end
         task.wait(0.05)
 
         tm_createAligns(hrp)
 
-        local nextDash = tick() + TerrainMode.DashInterval
+        local nextDash = tick() + TM_DASH_INTERVAL
         local dashState = "idle"
         local dashHoldUntil = 0
         local dashTopY = 0
         local dashDownY = 0
 
-        TerrainMode.Connection = RunService.Heartbeat:Connect(function(dt)
-            if not TerrainMode.Active then return end
+        terrainConnection = RunService.Heartbeat:Connect(function(dt)
+            if not terrainModeActive then return end
             local hrp = tm_getHRP()
             local hum = tm_getHumanoid()
             if not hrp or not hum then return end
-            if not TerrainMode.AlignPos or not TerrainMode.AlignPos.Parent then
+            if not alignPos or not alignPos.Parent then
                 tm_createAligns(hrp)
             end
 
             local pos = hrp.Position
             local now = tick()
 
-            local topSurface = tm_getFloorSurfaceY(hrp)
+            local topSurface = tm_getSurfaceY(hrp)
             local targetDepthY
             if topSurface then
-                targetDepthY = topSurface - TerrainMode.DepthBelowTerrain
+                targetDepthY = topSurface - TM_DEPTH_BELOW_TERRAIN
             else
                 targetDepthY = pos.Y
             end
 
             if dashState == "idle" and now >= nextDash then
                 if topSurface then
-                    dashTopY = topSurface + TerrainMode.SurfaceOffset
-                    dashDownY = topSurface - TerrainMode.DepthBelowTerrain
+                    dashTopY = topSurface + TM_SURFACE_OFFSET
+                    dashDownY = topSurface - TM_DEPTH_BELOW_TERRAIN
                     hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
-                    TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
-                    dashHoldUntil = now + TerrainMode.DashHoldTime
+                    alignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
+                    dashHoldUntil = now + TM_DASH_HOLD_TIME
                     dashState = "holding"
-                    nextDash = now + TerrainMode.DashInterval
+                    nextDash = now + TM_DASH_INTERVAL
                 end
             elseif dashState == "holding" then
                 hrp.CFrame = CFrame.new(pos.X, dashTopY, pos.Z) * hrp.CFrame.Rotation
-                TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
+                alignPos.Position = Vector3.new(pos.X, dashTopY, pos.Z)
                 if now >= dashHoldUntil then
-                    local surf2 = tm_getFloorSurfaceY(hrp)
-                    dashDownY = surf2 and (surf2 - TerrainMode.DepthBelowTerrain) or dashDownY
+                    local surf2 = tm_getSurfaceY(hrp)
+                    dashDownY = surf2 and (surf2 - TM_DEPTH_BELOW_TERRAIN) or dashDownY
                     hrp.CFrame = CFrame.new(pos.X, dashDownY, pos.Z) * hrp.CFrame.Rotation
-                    TerrainMode.AlignPos.Position = Vector3.new(pos.X, dashDownY, pos.Z)
+                    alignPos.Position = Vector3.new(pos.X, dashDownY, pos.Z)
                     dashState = "idle"
                 end
             end
 
             if dashState == "idle" then
-                TerrainMode.AlignPos.Position = Vector3.new(pos.X, targetDepthY, pos.Z)
+                alignPos.Position = Vector3.new(pos.X, targetDepthY, pos.Z)
             end
-            TerrainMode.AlignOri.CFrame = hrp.CFrame
+            alignOri.CFrame = hrp.CFrame
 
             local moveDir = hum.MoveDirection
             local targetVelXZ = Vector3.new(moveDir.X * TerrainMode.MoveSpeed, 0, moveDir.Z * TerrainMode.MoveSpeed)
@@ -1290,7 +1294,7 @@ local function tm_setMode(state)
             hrp.AssemblyAngularVelocity = Vector3.zero
         end)
     else
-        if TerrainMode.Connection then TerrainMode.Connection:Disconnect(); TerrainMode.Connection = nil end
+        if terrainConnection then terrainConnection:Disconnect(); terrainConnection = nil end
         tm_destroyAligns()
         tm_stopNoclip()
         tm_setCollision(true)
@@ -1298,7 +1302,7 @@ local function tm_setMode(state)
 
         local hrp = tm_getHRP()
         if hrp then
-            local surfY = tm_getNearestSurfaceY(hrp)
+            local surfY = tm_getSurfaceY(hrp)
             if surfY then
                 hrp.CFrame = CFrame.new(hrp.Position.X, surfY + 3, hrp.Position.Z) * hrp.CFrame.Rotation
             end
@@ -1309,17 +1313,26 @@ end
 local function tm_onCharacterAdded(newChar)
     local hum = newChar:WaitForChild("Humanoid", 5)
     if not hum then return end
+    local hrp = newChar:WaitForChild("HumanoidRootPart", 5)
+    if not hrp then return end
+
     hum.Died:Connect(function()
-        if TerrainMode.Active then
-            tm_setMode(false)
+        if terrainModeActive then
+            setTerrainMode(false)
             if refreshTerrainUI then refreshTerrainUI() end
         end
     end)
 end
-LocalPlayer.CharacterAdded:Connect(tm_onCharacterAdded)
-if LocalPlayer.Character then tm_onCharacterAdded(LocalPlayer.Character) end
--- ===================== /TERRAIN MODE =====================
 
+LocalPlayer.CharacterAdded:Connect(tm_onCharacterAdded)
+if LocalPlayer.Character then
+    tm_onCharacterAdded(LocalPlayer.Character)
+end
+
+function tm_setMode(state)
+    setTerrainMode(state)
+end
+-- ===================== /TERRAIN MODE =====================
 -- ===================== AUTO TP TO DEATH + МЕТКИ =====================
 local AutoTpToDeath = {
     Enabled = false,
@@ -2593,7 +2606,7 @@ end)
 
 -- ===================== MUSIC TAB =====================
 local MUSIC_LIST = {
-    { name = "Diamonds",  id = "1846575559" },
+    { name = "Clair de Lune",  id = "1838457617" },
     { name = "Stadium Rave",   id = "1846368080" },
     { name = "Raining Tacos",  id = "142376088" },
     { name = "Relaxed Scene",  id = "1848354536" },
